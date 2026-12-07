@@ -604,7 +604,9 @@ Seven checks run, each printing `OK` or `FAIL`:
 | LFO source | the cutoff sweeps with no input signal at all |
 | Stereo width | at 100% Width, identical mono input produces diverging L/R output |
 
-The whole run exits nonzero if any check fails, so it works as a CI gate. The
+The whole run exits nonzero if any check fails, and
+[`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs it on macOS,
+Linux and Windows for every pull request. The
 fourth check is the one that matters most — it is the regression test for the
 swelling problem described in the [design notes](DESIGN-NOTES.md), and the
 source of the before/after figures quoted there.
@@ -625,3 +627,4 @@ source of the before/after figures quoted there.
 | [`tools/render.cpp`](tools/render.cpp) | offline renderer: drives the engine over a WAV and writes the result |
 | [`tools/analyze.cpp`](tools/analyze.cpp) | peak / RMS / spectral report on a rendered WAV |
 | [`tools/run-tests.sh`](tools/run-tests.sh) | builds the three tools without JUCE and runs them under CTest |
+| [`.github/workflows/tests.yml`](.github/workflows/tests.yml) | runs that suite on macOS, Linux and Windows for every pull request |
