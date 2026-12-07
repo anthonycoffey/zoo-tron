@@ -1,4 +1,4 @@
-# Zoo-Tron III
+# Zoo-Tron
 
 A faithful recreation of the Musitronics **Mu-Tron III** envelope filter as an
 AU / VST3 / Standalone plugin, built with [JUCE](https://juce.com) — and tuned
@@ -18,8 +18,7 @@ generic auto-wah:
   and simultaneous Low Pass / Band Pass / High Pass taps.
 - **ADAA drive** — antiderivative anti-aliased `tanh` saturation, 2× oversampled.
 
-<img width="257" height="449" alt="image" src="https://github.com/user-attachments/assets/2f8014fa-fc7b-4fe4-ab4c-a09d65512032" />
-
+<img width="540" height="585" alt="Zoo-tron UI" src="https://github.com/user-attachments/assets/98286a81-6df9-4e97-8846-ef956d7e0f05" />
 
 
 ## How this was built
