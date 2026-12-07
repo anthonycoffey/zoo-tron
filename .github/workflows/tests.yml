@@ -10,6 +10,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # release.yml calls this workflow as its gate, so the suite that guards a
+  # release is the same definition that guards pull requests, not a copy.
+  workflow_call:
 
 jobs:
   dsp:

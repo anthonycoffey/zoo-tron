@@ -6,10 +6,20 @@ on:
 
 jobs:
   # -------------------------------------------------------------------------
+  # Gate: the DSP suite has to pass before anything is built or published.
+  # Nothing otherwise stops a release being cut from a ref that never ran
+  # the tests. Reuses tests.yml rather than restating the matrix here.
+  # -------------------------------------------------------------------------
+  test:
+    name: Tests
+    uses: ./.github/workflows/tests.yml
+
+  # -------------------------------------------------------------------------
   # macOS — golden path (VST3 + AU zip + .pkg). Keep this job stable.
   # -------------------------------------------------------------------------
   build-macOS:
     name: Build macOS
+    needs: test
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +65,7 @@ jobs:
   # -------------------------------------------------------------------------
   build-windows:
     name: Build Windows
+    needs: test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -92,6 +103,7 @@ jobs:
   # -------------------------------------------------------------------------
   build-linux:
     name: Build Linux
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
