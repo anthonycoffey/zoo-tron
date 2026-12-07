@@ -22,6 +22,36 @@ generic auto-wah:
 
 
 
+## How this was built
+
+This is a portfolio project, so the process is documented as carefully as the DSP.
+
+The DSP here was built in a long session with Claude — the filter topology, the
+vactrol model and the anti-aliasing scheme were proposed to me with reasoning
+attached, and I approved them rather than deriving them. What I contributed was
+priority-setting, constant playing, and the one diagnosis that drove the biggest
+change in the plugin.
+
+The priority call came early and did most of the work:
+
+> getting the best sound is #1 priority, as the liklihood of me actually
+> distsributing in a professional way is slim to none
+
+That closed the licensing, distribution and universal-build questions in a single
+move, and freed everything downstream to chase sound instead.
+
+The one real bug was found by playing, not by measuring: *some* notes would swell
+and sound awful while the rest sounded great. That asymmetry is the whole clue —
+it points at something frequency-dependent interacting with resonance, rather than
+at gain staging. It produced both the sidechain high-pass now exposed as
+**Contour** and the [nonlinear self-limiting resonance](#self-limiting-resonance)
+described below, which took the filter's peak gain at Q = 16 from 8.0x input down
+to 0.95x.
+
+**[Read the full design notes →](DESIGN-NOTES.md)** — the brief and the pivot, the
+tooling I built and then abandoned, where fidelity stopped and taste took over,
+what I deliberately didn't build, and what's still not right.
+
 ## Controls
 
 | Control | What it does |

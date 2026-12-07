@@ -17,6 +17,13 @@ enum class Direction { Up = 0, Down };
 enum class Source    { Envelope = 0, Lfo, Manual };
 
 // --- Antiderivative anti-aliased (ADAA) tanh waveshaper ----------------------
+//
+// First-order ADAA: integrate the nonlinearity once and differentiate the
+// result numerically, so the shaper is band-limited by construction instead of
+// by brute-force oversampling. F(x) = log cosh x is the antiderivative of tanh.
+// See Parker, Zavalishin & Bilbao, "Reducing the Aliasing of Nonlinear
+// Waveshaping Using Continuous-Time Convolution" (DAFx-16). The small-dx branch
+// below falls back to the midpoint value to avoid 0/0 at a stationary input.
 inline float logCoshStable (float x) noexcept
 {
     const float a = std::fabs (x);
