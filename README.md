@@ -45,12 +45,13 @@ and sound awful while the rest sounded great. That asymmetry is the whole clue �
 it points at something frequency-dependent interacting with resonance, rather than
 at gain staging. It produced both the sidechain high-pass now exposed as
 **Contour** and the [nonlinear self-limiting resonance](#self-limiting-resonance)
-described below, which took the filter's peak gain at Q = 16 from 8.0x input down
-to 0.95x.
+described below. At Q = 16 that change took the filter's peak gain from 8.0x
+input down to 0.95x — a figure you can reproduce with the [test
+suite](#tests), not just take my word for.
 
 **[Read the full design notes →](DESIGN-NOTES.md)** — the brief and the pivot, the
-tooling I built and then abandoned, where fidelity stopped and taste took over,
-what I deliberately didn't build, and what's still not right.
+tooling I built and then mostly abandoned, where fidelity stopped and taste took
+over, what I deliberately didn't build, and what's still not right.
 
 ## Controls
 
@@ -249,7 +250,9 @@ $$
 
 Those times are **deliberately fixed and fast** — this stage only needs to be a
 clean envelope. All the character comes from the vactrol after it, which is what
-the Attack and Release knobs actually control.
+the Attack and Release knobs actually control. Throughout this section the time
+constants enter the exponent in **seconds**, so the millisecond figures above are
+converted first.
 
 Sensitivity is a shaped curve off the Gain knob $G \in [0,10]$, and the result
 is clamped to a normalized 0–1 "light level":
@@ -289,8 +292,8 @@ c_{\text{dark}} + \bigl(c_{\text{bright}} - c_{\text{dark}}\bigr)\,v[n-1] & \tex
 $$
 
 The three time constants come straight from the knobs — Attack $A$ and
-Release $R$ — with the release spanning a **4:1 range**, interpolated in
-*coefficient* space by the current light level:
+Release $R$ (both in seconds) — with the release spanning a **4:1 range**,
+interpolated in *coefficient* space by the current light level:
 
 $$
 c_A = e^{-1/(A f_s)}, \qquad
@@ -345,13 +348,17 @@ $$
 Q = 0.7\left(\frac{18}{0.7}\right)^{P/10} \in [0.7,\;18]
 $$
 
-And Width detunes the two channels around that cutoff, up to ±25% (≈ ±3.9
-semitones), which smears the resonant peak across the stereo image:
+And Width detunes the two channels around that cutoff, by up to ±25%, which
+smears the resonant peak across the stereo image:
 
 $$
 f_c^{\,L} = f_c\,(1+w), \qquad f_c^{\,R} = f_c\,(1-w), \qquad
 w = 0.25\,\frac{\text{Width}}{100}
 $$
+
+Because percentage detune is symmetric but pitch is not, the two channels do not
+sit an equal distance either side of $f_c$: at full Width the left channel is
+**+3.9 semitones** and the right **−5.0**, about **8.8 semitones apart**.
 
 ## 4. The filter itself — a TPT state-variable filter
 
@@ -366,7 +373,7 @@ $$
 
 Note that these three sum to unity: $H_{LP} + k\,H_{BP} + H_{HP} = 1$. That
 identity is why the high-pass tap in the code is literally
-`hp = v0 - k*v1 - v2` — free, from the other two taps.
+`hp = v0 - k*v1 - v2` — free, from the input and the other two taps.
 
 Discretizing with **trapezoidal (topology-preserving) integrators** — the
 bilinear transform with frequency prewarping — gives an integrator gain
@@ -379,6 +386,9 @@ k=\frac{1}{Q},\quad
 d=\frac{1}{1+g(g+k)},\quad
 a_1=d,\quad a_2=gd,\quad a_3=g^2 d
 $$
+
+Cutoff is clamped to $[20\,\text{Hz},\;0.49 f_s]$ and $Q$ to a floor of 0.05
+before these are evaluated, so a sweep can never push a pole past Nyquist.
 
 Per sample, with integrator states $s_1, s_2$:
 
@@ -397,7 +407,9 @@ y_{LP} = v_2, \qquad y_{BP} = v_1, \qquad y_{HP} = v_0 - k\,v_1 - v_2
 $$
 
 Unrolled for one sample — the two "state out" boxes at the bottom become the
-two "state in" boxes at the top on the next one:
+two "state in" boxes at the top on the next one. The state-update boxes already
+include the `tanh` soft-clip introduced in the next subsection, because the
+audio path always runs the nonlinear variant:
 
 ```mermaid
 flowchart TB
@@ -441,6 +453,16 @@ Below the headroom this is essentially the identity ($\tanh x \approx x$), so
 the filter is linear at normal levels. As resonance rings energy up, the states
 saturate instead of growing — exactly how an analog filter self-limits, and
 what stops a parked resonant peak from swelling ugly on a sustained note.
+
+Note which variant runs where. The audio path calls `processNL` on every sample
+and every channel; the linear `process` is used only by the detector's
+high-pass, where there is nothing to run away. The outputs for the current
+sample are read *before* the clip is applied, so the saturation shapes the next
+sample rather than the one it is computed from.
+
+This is check #4 in [`tools/engine_test.cpp`](tools/engine_test.cpp), which
+drives both variants at resonance and compares their peaks — see
+[Tests](#tests) below.
 
 ```mermaid
 flowchart LR
@@ -541,16 +563,52 @@ the AU and VST3 are also installed to your user plugin folders.
 auval -v aufx Zt3a Ynme      # Audio Unit validation
 ```
 
+## Tests
+
+The DSP is plain headers with no JUCE dependency, so the behavioural suite in
+[`tools/engine_test.cpp`](tools/engine_test.cpp) compiles on its own in about a
+second:
+
+```sh
+c++ -std=c++20 -O2 -I Source tools/engine_test.cpp -o build/engine_test
+./build/engine_test
+```
+
+It is also a CMake target, if you already have a configured build tree:
+
+```sh
+cmake --build build --target engine_test && ./build/engine_test
+```
+
+Seven checks run, each printing `OK` or `FAIL`:
+
+| Check | Asserts |
+|---|---|
+| SVF frequency response | LP passes lows and cuts 8 kHz, HP the reverse, BP peaks at $f_c$ |
+| Vactrol dynamics | release is measurably slower than attack |
+| Full-engine sweep | a louder burst opens the filter further, and the output stays finite |
+| Nonlinear resonance | at Q = 16 the saturating path peaks well below the linear one, and stays bounded |
+| Detector high-pass | a 50 Hz note triggers the sweep less than a 300 Hz note at identical level |
+| LFO source | the cutoff sweeps with no input signal at all |
+| Stereo width | at 100% Width, identical mono input produces diverging L/R output |
+
+The whole run exits nonzero if any check fails, so it works as a CI gate. The
+fourth check is the one that matters most — it is the regression test for the
+swelling problem described in the [design notes](DESIGN-NOTES.md), and the
+source of the before/after figures quoted there.
+
 ## Source map
 
 | File | Role |
 |---|---|
-| `Source/dsp/MuTronEngine.h` | control path, cutoff law, per-channel audio path, ADAA drive |
-| `Source/dsp/StateVariableFilter.h` | TPT/Cytomic SVF coefficients, linear and nonlinear per-sample update |
-| `Source/dsp/EnvelopeFollower.h` | rectifier + asymmetric one-pole detector |
-| `Source/dsp/Vactrol.h` | opto-isolator model, level-dependent release |
-| `Source/dsp/Lfo.h` | unipolar sine / triangle / square / sample-and-hold |
-| `Source/PluginProcessor.cpp` | parameter layout, oversampling, mix/trim/bypass, UI telemetry |
-| `Source/PluginEditor.cpp` | big-box UI, filter scope, spectrum, preset bar |
-| `Source/PresetManager.h` | factory snapshots, user XML presets, dirty tracking |
-| `tools/` | offline render / analysis / engine-test harnesses |
+| [`Source/dsp/MuTronEngine.h`](Source/dsp/MuTronEngine.h) | control path, cutoff law, per-channel audio path, ADAA drive |
+| [`Source/dsp/StateVariableFilter.h`](Source/dsp/StateVariableFilter.h) | TPT/Cytomic SVF coefficients, linear and nonlinear per-sample update |
+| [`Source/dsp/EnvelopeFollower.h`](Source/dsp/EnvelopeFollower.h) | rectifier + asymmetric one-pole detector |
+| [`Source/dsp/Vactrol.h`](Source/dsp/Vactrol.h) | opto-isolator model, level-dependent release |
+| [`Source/dsp/Lfo.h`](Source/dsp/Lfo.h) | unipolar sine / triangle / square / sample-and-hold |
+| [`Source/PluginProcessor.cpp`](Source/PluginProcessor.cpp) | parameter layout, oversampling, mix/trim/bypass, UI telemetry |
+| [`Source/PluginEditor.cpp`](Source/PluginEditor.cpp) | big-box UI, filter scope, spectrum, preset bar |
+| [`Source/PresetManager.h`](Source/PresetManager.h) | factory snapshots, user XML presets, dirty tracking |
+| [`tools/engine_test.cpp`](tools/engine_test.cpp) | the behavioural suite above — no JUCE, no framework |
+| [`tools/render.cpp`](tools/render.cpp) | offline renderer: drives the engine over a WAV and writes the result |
+| [`tools/analyze.cpp`](tools/analyze.cpp) | peak / RMS / spectral report on a rendered WAV |

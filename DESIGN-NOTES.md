@@ -21,7 +21,7 @@ to blur them.
 | Stage | What happened |
 |---|---|
 | **1 · Faithful clone** | Mu-Tron III architecture — a vactrol driving a TPT state-variable filter, with the original five controls. |
-| **2 · Voicing** | An offline render-and-analyze harness was built, then abandoned. Voiced by ear in LUNA instead. |
+| **2 · Voicing** | An offline render-and-analyze harness was built, then mostly abandoned — voiced by ear in LUNA instead. The behavioural test suite survived and is still the regression test. |
 | **3 · The swell bug** | Found by playing, not by measuring. Produced the detector high-pass, the nonlinear resonance, and the Attack / Release / Drive controls. |
 | **4 · Big-box redesign** | The enclosure grew to fit a live filter scope. Contour became a knob; 15 presets and user save arrived. |
 | **5 · Past the original** | LFO and Manual sweep modes, stereo width, and a live spectrum analyzer. |
@@ -68,15 +68,24 @@ render-and-analyze toolchain was built for an iterative loop — six audition WA
 measurement, the works. Then I said I wanted to test in my DAW and voiced it live
 instead. The harness got used roughly once.
 
-I don't think that was a mistake, but it was waste: a tighter feedback loop beat
-better tooling, and I could have known that about myself before the tooling
-existed.
+I don't think that was a mistake, but part of it was waste: a tighter feedback
+loop beat better tooling, and I could have known that about myself before the
+tooling existed.
 
-One useful artifact did come out of it. The first batch of auditions was
-clipping — the dry signal pinned at full scale, peak 1.000 — which got caught and
-re-rendered. If you ever build one of these: normalize your test material before
-you judge an envelope detector with it, because the detector is the first thing
-a hot signal lies to.
+Not all of it was waste, though, and it would be wrong to let the story end on
+"abandoned." Three of those programs are still in the repo and still build:
+[`render.cpp`](tools/render.cpp) and [`analyze.cpp`](tools/analyze.cpp) are the
+audition loop I stopped using, but [`engine_test.cpp`](tools/engine_test.cpp)
+outlived it as a behavioural suite — seven checks covering filter response,
+vactrol timing, envelope sweep, self-limiting resonance, detector high-pass, LFO
+sweep and stereo divergence. It is the only reason the numbers in the next
+section can be reproduced rather than just asserted.
+
+One useful artifact came out of the part I did drop. The first batch of auditions
+was clipping — the dry signal pinned at full scale, peak 1.000 — which got caught
+and re-rendered. If you ever build one of these: normalize your test material
+before you judge an envelope detector with it, because the detector is the first
+thing a hot signal lies to.
 
 ## The bug that drove the biggest DSP change
 
@@ -99,6 +108,16 @@ it:
 
 The second one was measured rather than eyeballed: at Q = 16 the linear filter
 peaked at **8.0×** input, the nonlinear one at **0.95×**.
+
+That measurement is still in the repo and still runs. It is check #4 of
+[`tools/engine_test.cpp`](tools/engine_test.cpp), which drives both filter
+variants at resonance and exits nonzero unless the saturating path stays
+comfortably below the linear one:
+
+```sh
+c++ -std=c++20 -O2 -I Source tools/engine_test.cpp -o build/engine_test
+./build/engine_test
+```
 
 Honest footnote: there was no failed first attempt. The fix set was proposed as a
 single menu of options, I said *"let's go for all,"* and it worked immediately. If
