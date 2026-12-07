@@ -34,8 +34,8 @@ change in the plugin.
 
 The priority call came early and did most of the work:
 
-> getting the best sound is #1 priority, as the liklihood of me actually
-> distsributing in a professional way is slim to none
+> Getting the best sound is #1 priority, as the likelihood of me actually
+> distributing in a professional way is slim to none.
 
 That closed the licensing, distribution and universal-build questions in a single
 move, and freed everything downstream to chase sound instead.

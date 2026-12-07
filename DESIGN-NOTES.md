@@ -4,7 +4,8 @@ How Zoo-Tron III actually got built, including the parts that don't flatter it.
 
 This is a record rather than a retrospective. It was reconstructed from the
 development transcript instead of from memory, and wherever the transcript and a
-good story disagreed, the transcript won. Everything here is checkable against
+good story disagreed, the transcript won. Quoted lines are mine, tidied for
+spelling and punctuation but not reworded. Everything else is checkable against
 the code in [`Source/`](Source/) and the commit history.
 
 **One thing up front, because it changes how to read the rest.** The DSP in this
@@ -39,8 +40,8 @@ practice, means AU is the only format that really matters.
 
 Then the decision that unlocked everything downstream:
 
-> honestly, getting the best sound is #1 priority, as the liklihood of me
-> actually distsributing in a professional way is slim to none
+> Honestly, getting the best sound is #1 priority, as the likelihood of me
+> actually distributing in a professional way is slim to none.
 
 That one sentence closed three open questions at once. Licensing, distribution
 and universal builds all stopped being constraints. It also quietly retired
@@ -57,7 +58,7 @@ imposed.
 ## How it was validated: by playing it
 
 Not against a spec, and not against a reference unit. The record is mostly me
-reporting back from a jam — *"i was just funking and groving,"* *"i jammed with it
+reporting back from a jam — *"I was just funking and grooving,"* *"I jammed with it
 and it sounds great,"* and eventually *"SOUNDS AMAZING."* For an envelope filter
 that's the correct test, because the thing you're judging is how it responds to
 playing dynamics, which a frequency plot won't tell you.
@@ -82,8 +83,8 @@ a hot signal lies to.
 This is the part I'm most pleased with, because the diagnosis started from
 playing:
 
-> once i locked into a sweet spot eventually certain notes would swell and sound
-> like shit but the notes that didnt do that sounded great
+> Once I locked into a sweet spot, eventually certain notes would swell and sound
+> like shit, but the notes that didn't do that sounded great.
 
 The second clause is the useful half. If *every* note swelled, that's a
 gain-staging problem. Some notes swelling while the rest sound great points at
@@ -100,7 +101,7 @@ The second one was measured rather than eyeballed: at Q = 16 the linear filter
 peaked at **8.0×** input, the nonlinear one at **0.95×**.
 
 Honest footnote: there was no failed first attempt. The fix set was proposed as a
-single menu of options, I said *"lets go for all,"* and it worked immediately. If
+single menu of options, I said *"let's go for all,"* and it worked immediately. If
 this section implied I'd chased three wrong theories first, that would be a
 better story and a false one.
 
@@ -113,8 +114,8 @@ It began as a functional panel. I asked for it to look like actual hardware —
 it became a stompbox with a footswitch. Then the scope idea arrived and the
 enclosure had to grow to hold it:
 
-> live filter visualizer would be insane... lets make it kind of big, we can maybe
-> change the shape of the pedal to be like one of those bigger stomp boxes
+> Live filter visualizer would be insane... let's make it kind of big, we can maybe
+> change the shape of the pedal to be like one of those bigger stomp boxes.
 
 So the big-box format exists for one reason: to house the live filter display.
 The form followed a feature, not an aesthetic.
@@ -122,8 +123,8 @@ The form followed a feature, not an aesthetic.
 Presets have a similarly plain origin — I'm not good at dialing in an envelope
 filter from scratch:
 
-> im not very good at picking the right values it would help if there were nice
-> presets
+> I'm not very good at picking the right values — it would help if there were
+> nice presets.
 
 Which is also why there's an LED readout showing the patch name, and why loading
 a preset leaves everything fully adjustable instead of locking it.
@@ -133,9 +134,9 @@ a preset leaves everything fully adjustable instead of locking it.
 There was exactly one outright rejection in the whole project, and it was about
 the footswitch:
 
-> i love everything except the current engage design, it could be much simpler
-> than that, dont over think it... the engage knob should be smaller so it doesnt
-> overlap the led indicator - there needs to be some space under the LED indicator
+> I love everything except the current engage design, it could be much simpler
+> than that, don't overthink it... the engage knob should be smaller so it doesn't
+> overlap the LED indicator — there needs to be some space under the LED indicator.
 
 I'm including the full quote because it's the clearest example of the kind of
 direction I was actually giving: specific, spatial, functional, and biased toward
@@ -214,8 +215,8 @@ is the honest description of the whole project.
   Apple Silicon auto-bypasses third-party AU there, and no public UAD/UADx SDK
   exists. The workaround is to use it as a regular insert and commit or bounce.
   A researched *no* is still a result.
-- **A transient enhancer.** I raised it — *"transient enhancers (i barely
-  understand what i mean by that lol)"* — got an explanation, and agreed it's a
+- **A transient enhancer.** I raised it — *"transient enhancers (I barely
+  understand what I mean by that lol)"* — got an explanation, and agreed it's a
   semi-separate effect rather than part of this one.
 - **LFO-mode presets.** All 15 factory presets are envelope-mode. Dedicated
   auto-wah / wobble / random-step patches were offered and left for later.
