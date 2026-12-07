@@ -1,5 +1,5 @@
 // Offline sanity checks for the Zoo-Tron DSP core (no JUCE required).
-//   clang++ -std=c++17 -O2 -I ../Source engine_test.cpp -o engine_test && ./engine_test
+// Build and run: tools/run-tests.sh (other options in tools/README.md).
 #include "dsp/MuTronEngine.h"
 #include <cstdio>
 #include <cmath>

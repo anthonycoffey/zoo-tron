@@ -1,6 +1,6 @@
 // Render a musical phrase through the Zoo-Tron engine to a WAV, for voicing by ear.
-//   clang++ -std=c++17 -O2 -I ../Source render.cpp -o render
-//   ./render out.wav --range hi --mode bp --dir up --gain 5.5 --peak 6 --out 0 --mix 100 [--in di.wav]
+// Build: tools/run-tests.sh (other options in tools/README.md). Usage:
+//   render out.wav --range hi --mode bp --dir up --gain 5.5 --peak 6 --out 0 --mix 100 [--in di.wav]
 // With no --in, synthesizes a dynamic funk lick (Karplus-Strong plucks).
 #include "dsp/MuTronEngine.h"
 #include "wav.h"

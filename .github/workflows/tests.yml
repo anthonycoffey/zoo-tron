@@ -1,0 +1,42 @@
+# DSP regression gate.
+#
+# Source/dsp is header-only and pulls in nothing from JUCE, so tools/ configures
+# as a standalone CMake project: no JUCE download, no plugin build, about a
+# second per runner. That keeps this cheap enough to run on every pull request,
+# unlike release.yml, which only fires once a release is published.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  dsp:
+    name: DSP suite (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # No submodules and no JUCE cache on purpose: tools/ needs neither.
+
+      # Runs the command the README documents, so the docs stay honest.
+      - name: Run tests
+        if: runner.os != 'Windows'
+        run: tools/run-tests.sh
+
+      # run-tests.sh is bash, and its absolute paths are awkward under Git Bash,
+      # so Windows drives the same three steps directly. MSVC is a multi-config
+      # generator, hence --config / --build-config.
+      - name: Run tests (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cmake -S tools -B build-tools -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-tools --config Release --parallel
+          ctest --test-dir build-tools --build-config Release --output-on-failure
