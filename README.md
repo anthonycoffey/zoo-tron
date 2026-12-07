@@ -20,6 +20,10 @@ generic auto-wah:
 
 <img width="540" height="585" alt="Zoo-Tron III UI" src="https://github.com/user-attachments/assets/98286a81-6df9-4e97-8846-ef956d7e0f05" />
 
+Prebuilt AU and VST3 builds for macOS, Windows and Linux are attached to each
+[release](https://github.com/anthonycoffey/zoo-tron/releases). They are not
+code-signed — see [Install](#install) for the one extra step macOS needs.
+
 ## How this was built
 
 This is a portfolio project, so the process is documented as carefully as the DSP.
@@ -542,6 +546,40 @@ full list or save the current tone, or use ◀ ▶ to step through the factory
 patches. A factory preset shows `*` the moment any value drifts from its
 snapshot.
 
+## Install
+
+Each [release](https://github.com/anthonycoffey/zoo-tron/releases) carries
+`Zoo-Tron-III-macOS.zip` (AU + VST3, universal), a `.pkg` installer for macOS,
+and VST3 zips for Windows and Linux.
+
+The builds are **not code-signed or notarized** — that needs a paid Apple
+Developer account. Everything below works regardless; macOS just needs to be
+told once that you trust the files.
+
+**macOS, installer.** Double-clicking the `.pkg` will be blocked, so right-click
+it and choose Open, or run it directly:
+
+```sh
+sudo installer -pkg Zoo-Tron-III-macOS-Installer.pkg -target /
+```
+
+It installs system-wide to `/Library/Audio/Plug-Ins/Components` and
+`/Library/Audio/Plug-Ins/VST3`.
+
+**macOS, by hand.** Unzip and copy the bundles into either the system paths
+above or your own `~/Library/Audio/Plug-Ins/`, then clear the quarantine flag
+the download attached, or hosts will refuse to load them:
+
+```sh
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Zoo-Tron III.component"
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Zoo-Tron III.vst3"
+```
+
+**Windows.** Copy `Zoo-Tron III.vst3` into
+`C:\Program Files\Common Files\VST3\`. SmartScreen may warn the first time.
+
+**Linux.** Copy `Zoo-Tron III.vst3` into `~/.vst3/`.
+
 ## Build
 
 Requires CMake ≥ 3.22 and a C++20 toolchain (Xcode on macOS). JUCE is fetched
@@ -628,3 +666,20 @@ source of the before/after figures quoted there.
 | [`tools/analyze.cpp`](tools/analyze.cpp) | peak / RMS / spectral report on a rendered WAV |
 | [`tools/run-tests.sh`](tools/run-tests.sh) | builds the three tools without JUCE and runs them under CTest |
 | [`.github/workflows/tests.yml`](.github/workflows/tests.yml) | runs that suite on macOS, Linux and Windows for every pull request |
+
+## License
+
+Zoo-Tron III is licensed under the GNU Affero General Public License v3 — see
+[LICENSE](LICENSE).
+
+It links [JUCE](https://juce.com) 8.0.14, which is itself offered under either
+the AGPL v3 or a paid commercial licence. This project takes the AGPL route,
+which is why `JUCE_DISPLAY_SPLASH_SCREEN=0` is set in
+[CMakeLists.txt](CMakeLists.txt): JUCE's splash-screen requirement attaches to
+its royalty-free non-AGPL tier rather than to AGPL use. Fork it and ship under
+other terms, and you will need a commercial JUCE licence of your own.
+
+Copyright © 2026 Anthony Coffey.
+
+"Mu-Tron" and "Musitronics" belong to their respective owners. This is an
+independent recreation, not affiliated with or endorsed by them.
