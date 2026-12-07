@@ -62,18 +62,12 @@ target_link_libraries(ZooTron
         juce::juce_recommended_warning_flags)
 
 # --- Offline tools -----------------------------------------------------------
-# The DSP in Source/dsp is header-only and pulls in nothing from JUCE, so these
-# build and run on their own. EXCLUDE_FROM_ALL keeps them out of the default
-# build: ask for them by name, e.g.
-#     cmake --build build --target engine_test && ./build/engine_test
-
-add_executable(engine_test EXCLUDE_FROM_ALL tools/engine_test.cpp)
-target_include_directories(engine_test PRIVATE Source)
-target_compile_features(engine_test PRIVATE cxx_std_20)
-
-add_executable(render EXCLUDE_FROM_ALL tools/render.cpp)
-target_include_directories(render PRIVATE Source)
-target_compile_features(render PRIVATE cxx_std_20)
-
-add_executable(analyze EXCLUDE_FROM_ALL tools/analyze.cpp)
-target_compile_features(analyze PRIVATE cxx_std_20)
+# The DSP in Source/dsp is header-only and pulls in nothing from JUCE, so the
+# test suite and audition tools in tools/ build and run on their own. Their
+# targets live in tools/CMakeLists.txt; EXCLUDE_FROM_ALL keeps them out of the
+# plugin build, so ask for them by name and run the tests with ctest:
+#     cmake --build build --target engine_test render analyze
+#     ctest --test-dir build --output-on-failure
+# Or skip the JUCE download entirely with tools/run-tests.sh (tools/README.md).
+enable_testing()
+add_subdirectory(tools EXCLUDE_FROM_ALL)

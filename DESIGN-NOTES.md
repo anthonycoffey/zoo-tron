@@ -115,6 +115,7 @@ variants at resonance and exits nonzero unless the saturating path stays
 comfortably below the linear one:
 
 ```sh
+mkdir -p build
 c++ -std=c++20 -O2 -I Source tools/engine_test.cpp -o build/engine_test
 ./build/engine_test
 ```

@@ -8,3 +8,6 @@ cmake-build-*/
 
 # Generated audition renders (reproducible via tools/render.cpp)
 auditions/
+
+# Standalone build of tools/ (tools/run-tests.sh)
+build-tools/

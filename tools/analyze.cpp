@@ -1,6 +1,6 @@
 // Quick objective readout of rendered audio: level + brightness (HF/LF balance)
 // and how much the brightness moves over time (the "sweep depth").
-//   clang++ -std=c++17 -O2 render.o? no — standalone:  clang++ -std=c++17 -O2 analyze.cpp -o analyze
+// Build: tools/run-tests.sh (other options in tools/README.md). Usage: analyze a.wav [b.wav ...]
 #include "wav.h"
 #include <cstdio>
 #include <cmath>

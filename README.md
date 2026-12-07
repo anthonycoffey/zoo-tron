@@ -566,19 +566,33 @@ auval -v aufx Zt3a Ynme      # Audio Unit validation
 ## Tests
 
 The DSP is plain headers with no JUCE dependency, so the behavioural suite in
-[`tools/engine_test.cpp`](tools/engine_test.cpp) compiles on its own in about a
-second:
+[`tools/engine_test.cpp`](tools/engine_test.cpp) builds and runs on its own —
+no plugin build, no JUCE download:
 
 ```sh
+tools/run-tests.sh
+```
+
+That configures [`tools/`](tools/) as a small standalone CMake project in
+`build-tools/`, builds the suite and the two audition tools, and runs them under
+CTest. Add `-V` to print every check's measured values. A configured plugin
+build tree has the same targets, kept out of the default build:
+
+```sh
+cmake --build build --target engine_test render analyze
+ctest --test-dir build --output-on-failure
+```
+
+Or skip the build system entirely:
+
+```sh
+mkdir -p build
 c++ -std=c++20 -O2 -I Source tools/engine_test.cpp -o build/engine_test
 ./build/engine_test
 ```
 
-It is also a CMake target, if you already have a configured build tree:
-
-```sh
-cmake --build build --target engine_test && ./build/engine_test
-```
+[`tools/README.md`](tools/README.md) covers all three tools, including how to use
+`render` and `analyze`.
 
 Seven checks run, each printing `OK` or `FAIL`:
 
@@ -612,3 +626,4 @@ source of the before/after figures quoted there.
 | [`tools/engine_test.cpp`](tools/engine_test.cpp) | the behavioural suite above — no JUCE, no framework |
 | [`tools/render.cpp`](tools/render.cpp) | offline renderer: drives the engine over a WAV and writes the result |
 | [`tools/analyze.cpp`](tools/analyze.cpp) | peak / RMS / spectral report on a rendered WAV |
+| [`tools/run-tests.sh`](tools/run-tests.sh) | builds the three tools without JUCE and runs them under CTest |
