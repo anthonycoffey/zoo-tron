@@ -40,6 +40,43 @@ jobs:
       - name: Build
         run: cmake --build build -j8 --config Release
 
+      # CMAKE_OSX_ARCHITECTURES asks for a universal binary and the release notes
+      # promise one, but nothing checked. An arm64-only build on an arm64 runner
+      # would pass every other job and still ship labelled universal. lipo decides.
+      - name: Verify universal binary
+        run: |
+          set -euo pipefail
+          status=0
+          checked=0
+          for bundle in "AU/Zoo-Tron III.component" "VST3/Zoo-Tron III.vst3"; do
+            macos_dir="build/ZooTron_artefacts/Release/${bundle}/Contents/MacOS"
+            if [ ! -d "$macos_dir" ]; then
+              echo "::error::bundle not found: ${bundle}"
+              status=1
+              continue
+            fi
+            bin="$(find "$macos_dir" -maxdepth 1 -type f | head -1)"
+            if [ -z "$bin" ]; then
+              echo "::error::no executable inside ${bundle}"
+              status=1
+              continue
+            fi
+            checked=$((checked + 1))
+            archs="$(lipo -archs "$bin")"
+            echo "${bundle} -> ${archs}"
+            for want in arm64 x86_64; do
+              case " ${archs} " in
+                *" ${want} "*) ;;
+                *) echo "::error::${bundle} has no ${want} slice (found: ${archs})"; status=1 ;;
+              esac
+            done
+          done
+          if [ "$checked" -eq 0 ]; then
+            echo "::error::no plugin binaries were checked, so nothing was verified"
+            status=1
+          fi
+          exit $status
+
       - name: Package (zip)
         run: |
           cd build/ZooTron_artefacts/Release
