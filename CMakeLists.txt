@@ -1,15 +1,48 @@
 cmake_minimum_required(VERSION 3.22)
 
+# --- Apple build settings -----------------------------------------------------
+# These have to come BEFORE project(), and the order is not cosmetic.
+#
+# During project(), CMake includes Platform/Darwin-Initialize.cmake, which
+# declares both of these as cache entries itself: CMAKE_OSX_ARCHITECTURES from
+# $ENV{CMAKE_OSX_ARCHITECTURES} (usually empty), and CMAKE_OSX_DEPLOYMENT_TARGET
+# under a "NOT DEFINED" guard. A set(... CACHE ...) without FORCE is a no-op once
+# the entry exists, so setting these after project() is silently ignored: the
+# build falls back to the host architecture alone and the toolchain's default
+# deployment target.
+#
+# That is what shipped in v0.1.0-rc1 and rc2 - arm64-only bundles described as
+# universal, and no 11.0 floor. Setting them here inverts the order, so
+# Darwin-Initialize's own non-FORCE set is the one that no-ops.
+#
+# Guard on CMAKE_HOST_APPLE, not APPLE: APPLE is only defined by project().
+# Leaving these non-FORCE is deliberate, so -DCMAKE_OSX_ARCHITECTURES=arm64 on
+# the command line still wins for a faster local build.
+if(CMAKE_HOST_APPLE)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+    # Universal (Apple Silicon + Intel) by default, matching the LM-1 build.
+    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build architectures")
+endif()
+
 project(ZooTron VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Moving the block above below project() looks tidier and silently breaks the
+# build, so fail at configure time instead of shipping a mislabelled binary.
+# The lipo check in release.yml is the end-to-end proof; this is the tripwire.
 if(APPLE)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
-    # Universal (Apple Silicon + Intel) by default, matching the LM-1 build.
-    # For a faster local/dev build, override with -DCMAKE_OSX_ARCHITECTURES=arm64
-    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build architectures")
+    foreach(_zt_var CMAKE_OSX_ARCHITECTURES CMAKE_OSX_DEPLOYMENT_TARGET)
+        if(NOT ${_zt_var})
+            message(FATAL_ERROR
+                "${_zt_var} is empty. The Apple settings block must stay above "
+                "project() - see the comment at the top of this file.")
+        endif()
+    endforeach()
+    unset(_zt_var)
+    message(STATUS "macOS: arch=${CMAKE_OSX_ARCHITECTURES} "
+                   "min=${CMAKE_OSX_DEPLOYMENT_TARGET}")
 endif()
 
 # --- Pull JUCE in a reproducible, self-contained way --------------------------

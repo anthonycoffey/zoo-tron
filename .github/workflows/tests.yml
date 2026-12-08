@@ -1,9 +1,14 @@
-# DSP regression gate.
+# CI gate: the DSP regression suite, plus the macOS universal-binary check.
 #
-# Source/dsp is header-only and pulls in nothing from JUCE, so tools/ configures
-# as a standalone CMake project: no JUCE download, no plugin build, about a
-# second per runner. That keeps this cheap enough to run on every pull request,
-# unlike release.yml, which only fires once a release is published.
+# dsp is cheap. Source/dsp is header-only and pulls in nothing from JUCE, so
+# tools/ configures as a standalone CMake project: no JUCE download, no plugin
+# build, about a second per runner.
+#
+# macos-universal is the expensive one, because it needs a real JUCE plugin
+# build. It is here because the universal-binary promise was checked only by
+# release.yml, which fires after a release is published. That is how v0.1.0-rc1
+# and rc2 shipped arm64-only bundles described as universal with every job
+# green: nothing looked at a binary until it was already public.
 name: Tests
 
 on:
@@ -43,3 +48,31 @@ jobs:
           cmake -S tools -B build-tools -DCMAKE_BUILD_TYPE=Release
           cmake --build build-tools --config Release --parallel
           ctest --test-dir build-tools --build-config Release --output-on-failure
+
+  # Builds the plugin for real, so the fix for the arm64-only regression is
+  # provable on a pull request instead of at the next release.
+  macos-universal:
+    name: macOS universal binary
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache JUCE FetchContent
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: ${{ runner.os }}-juce-8.0.14-${{ hashFiles('CMakeLists.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-juce-8.0.14-
+
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      # Deliberately the same command release.yml uses, not a narrower
+      # --target list, so this job cannot pass while the release build fails.
+      - name: Build
+        run: cmake --build build -j8 --config Release
+
+      - name: Verify universal binary
+        run: tools/verify-universal.sh build
