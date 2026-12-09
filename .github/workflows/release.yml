@@ -4,6 +4,14 @@ on:
   release:
     types: [published]
 
+# Default token scope for every job below. Only create-release needs to write,
+# and it raises its own permissions to do so; the build jobs get a read-only
+# token. This happens to match the repository's current default setting, but
+# stating it in the workflow means the builds keep the narrower scope even if
+# that setting is ever widened.
+permissions:
+  contents: read
+
 jobs:
   # -------------------------------------------------------------------------
   # Gate: the DSP suite has to pass before anything is built or published.
@@ -53,8 +61,15 @@ jobs:
           cd build/ZooTron_artefacts/Release
           zip -r ../../../Zoo-Tron-III-macOS.zip AU/ VST3/
 
+      # The tag reaches the script as an environment variable rather than being
+      # pasted into the command line. GitHub expands ${{ }} into the shell
+      # source before the shell parses it, so a tag name containing shell
+      # metacharacters would otherwise be evaluated rather than read as a
+      # version string. As an env var it stays a value.
       - name: Package (installer .pkg)
-        run: ./scripts/build-installer-pkg.sh --version ${{ github.event.release.tag_name }}
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: ./scripts/build-installer-pkg.sh --version "$RELEASE_TAG"
 
       - name: Upload zip artifact
         uses: actions/upload-artifact@v4
