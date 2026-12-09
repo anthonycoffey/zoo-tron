@@ -183,23 +183,34 @@ jobs:
           path: Zoo-Tron-III-Linux.zip
 
   # -------------------------------------------------------------------------
-  # Publish: always ship macOS if it succeeded; attach Win/Linux when present
+  # Publish: attach whatever built, and say plainly what is missing
   # -------------------------------------------------------------------------
   create-release:
     name: Create Release Assets
     needs: [build-macOS, build-windows, build-linux]
-    if: always() && needs.build-macOS.result == 'success'
+    # Attach whatever built instead of gating the whole release on macOS.
+    # v0.1.0-rc2 attached nothing at all: macOS failed, this job was skipped
+    # with it, and the Windows and Linux artifacts - both of which had built
+    # fine - were discarded unused. A release page missing one platform is a
+    # smaller failure than a release page with no builds on it.
+    #
+    # needs.*.result is all three results, so this runs when at least one
+    # build succeeded. The run as a whole still goes red, because the build
+    # job that failed carries its own conclusion.
+    if: always() && contains(needs.*.result, 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - name: Download macOS zip
+        if: needs.build-macOS.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: Zoo-Tron-III-macOS
           path: ./artifacts
 
       - name: Download macOS installer
+        if: needs.build-macOS.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: Zoo-Tron-III-macOS-Installer
@@ -218,6 +229,58 @@ jobs:
         with:
           name: Zoo-Tron-III-Linux
           path: ./artifacts
+
+      # Records what is about to be attached, and refuses to publish an empty
+      # release. Attaching nothing is exactly what rc2 did, and it reported
+      # success while doing it.
+      - name: Check and summarise the assets
+        shell: bash
+        env:
+          MACOS_RESULT: ${{ needs.build-macOS.result }}
+          WINDOWS_RESULT: ${{ needs.build-windows.result }}
+          LINUX_RESULT: ${{ needs.build-linux.result }}
+        run: |
+          shopt -s nullglob
+          files=(artifacts/*)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::no assets were downloaded, so there is nothing to attach"
+            exit 1
+          fi
+
+          {
+            echo "### Release assets"
+            echo
+            echo "| platform | build | attached |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          missing=()
+          for entry in "macOS:${MACOS_RESULT}" "Windows:${WINDOWS_RESULT}" "Linux:${LINUX_RESULT}"; do
+            platform="${entry%%:*}"
+            result="${entry#*:}"
+            found=(artifacts/*"${platform}"*)
+            if [ ${#found[@]} -gt 0 ]; then
+              names="$(printf '%s, ' "${found[@]##*/}")"
+              names="${names%, }"
+            else
+              names="none"
+              missing+=("${platform} (build ${result})")
+            fi
+            echo "| ${platform} | ${result} | ${names} |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::warning::incomplete release, no assets for: ${missing[*]}"
+            {
+              echo
+              echo "**Incomplete release.** No assets for: ${missing[*]}."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          echo "attaching ${#files[@]} file(s):"
+          for f in "${files[@]}"; do
+            echo "  ${f##*/}"
+          done
 
       - name: Upload release assets
         uses: softprops/action-gh-release@v2

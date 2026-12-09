@@ -346,7 +346,8 @@ source of the before/after figures quoted there.
 | [`tools/render.cpp`](tools/render.cpp) | offline renderer: drives the engine over a WAV and writes the result |
 | [`tools/analyze.cpp`](tools/analyze.cpp) | peak / RMS / spectral report on a rendered WAV |
 | [`tools/run-tests.sh`](tools/run-tests.sh) | builds the three tools without JUCE and runs them under CTest |
-| [`.github/workflows/tests.yml`](.github/workflows/tests.yml) | runs that suite on macOS, Linux and Windows for every pull request |
+| [`.github/workflows/tests.yml`](.github/workflows/tests.yml) | runs that suite on arm64 and Intel macOS, Linux and Windows, and checks the universal build |
+| [`.github/workflows/release.yml`](.github/workflows/release.yml) | builds each platform on a published release and attaches whatever built |
 | [`tools/verify-universal.sh`](tools/verify-universal.sh) | fails the build unless the macOS bundles carry both `arm64` and `x86_64` slices |
 | [`docs/DSP.md`](docs/DSP.md) | the filter math: every equation the engine implements |
 
