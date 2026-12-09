@@ -111,7 +111,7 @@ c++ -std=c++20 -O2 -I Source tools/engine_test.cpp -o build/engine_test
 
 The mechanism and the reason the linear variant is retained for the detector
 are documented in the README under
-[Self-limiting resonance](README.md#self-limiting-resonance).
+[Self-limiting resonance](docs/DSP.md#self-limiting-resonance).
 
 ## Defaults
 
