@@ -1,8 +1,7 @@
 # Zoo-Tron III
 
-A faithful recreation of the Musitronics **Mu-Tron III** envelope filter as an
-AU / VST3 / Standalone plugin, built with [JUCE](https://juce.com) — and tuned
-for use as an insert in Universal Audio **LUNA**.
+An envelope filter modelled on the Musitronics **Mu-Tron III**, as an
+AU / VST3 / Standalone plugin built with [JUCE](https://juce.com).
 
 It models the original's analog signal chain rather than approximating it with a
 generic auto-wah:
@@ -47,7 +46,7 @@ limitations — is in **[DESIGN-NOTES.md](DESIGN-NOTES.md)**.
 | **Sync** | Snap the LFO to the nearest host-tempo division |
 | **Width** | Stereo detune of the L/R cutoff (0–100% maps to ±25%) |
 | **Output** | Master output trim (±24 dB) |
-| **Mix** | Dry/wet (100% = faithful) |
+| **Mix** | Dry/wet blend; 100% = fully wet, as the original |
 
 ---
 
