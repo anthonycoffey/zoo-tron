@@ -9,6 +9,10 @@
 # release.yml, which fires after a release is published. That is how v0.1.0-rc1
 # and rc2 shipped arm64-only bundles described as universal with every job
 # green: nothing looked at a binary until it was already public.
+#
+# Between them the two jobs cover both halves of the universal claim:
+# macos-universal proves an x86_64 slice is present, and the Intel entry in
+# the dsp matrix proves the x86_64 code actually runs and agrees with arm64.
 name: Tests
 
 on:
@@ -44,12 +48,43 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        # The two macOS entries exist to be different architectures.
+        # macos-26-intel is a real Intel machine, not Rosetta, and it is the
+        # only thing that executes the x86_64 code path the universal build
+        # ships. The checks assert numeric thresholds, and floating-point
+        # results can differ between architectures through FMA contraction and
+        # autovectorisation, so those thresholds are only proven where they run.
+        #
+        # expect_arch is asserted below. A label silently resolving to the wrong
+        # architecture would leave this matrix testing arm64 twice and reporting
+        # success - the same class of failure as a build setting being ignored.
+        # There is no floating macos-latest-intel label, so the Intel entry is
+        # pinned and will need revisiting when that image is deprecated.
+        include:
+          - os: macos-latest
+            expect_arch: arm64
+          - os: macos-26-intel
+            expect_arch: x86_64
+          - os: ubuntu-latest
+          - os: windows-latest
 
     steps:
       - uses: actions/checkout@v4
 
       # No submodules and no JUCE cache on purpose: tools/ needs neither.
+
+      # Proves the runner is the architecture the matrix claims, so the x86_64
+      # coverage cannot quietly become a second arm64 job.
+      - name: Confirm runner architecture
+        if: matrix.expect_arch != ''
+        shell: bash
+        run: |
+          actual="$(uname -m)"
+          echo "uname -m = ${actual}, expected ${{ matrix.expect_arch }}"
+          if [ "$actual" != "${{ matrix.expect_arch }}" ]; then
+            echo "::error::runner is ${actual}, expected ${{ matrix.expect_arch }}"
+            exit 1
+          fi
 
       # Runs the command the README documents, so the docs stay honest.
       - name: Run tests
