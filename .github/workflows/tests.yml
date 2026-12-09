@@ -9,6 +9,10 @@
 # release.yml, which fires after a release is published. That is how v0.1.0-rc1
 # and rc2 shipped arm64-only bundles described as universal with every job
 # green: nothing looked at a binary until it was already public.
+#
+# Between them the two jobs cover both halves of the universal claim:
+# macos-universal proves an x86_64 slice is present, and the Intel entry in
+# the dsp matrix proves the x86_64 code actually runs and agrees with arm64.
 name: Tests
 
 on:
@@ -44,7 +48,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        # macos-latest is arm64. macos-26-intel is a real Intel machine,
+        # not Rosetta, and it is the only thing that actually executes the
+        # x86_64 code path the universal build ships. The checks assert
+        # numeric thresholds, and floating-point results can differ between
+        # architectures through FMA contraction and autovectorisation, so
+        # the thresholds themselves are only proven where they are run.
+        #
+        # There is no floating macos-latest-intel label, so this is pinned
+        # and will need revisiting when the image is deprecated.
+        os: [macos-latest, macos-26-intel, ubuntu-latest, windows-latest]
 
     steps:
       - uses: actions/checkout@v4

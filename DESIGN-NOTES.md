@@ -138,9 +138,11 @@ unless both `arm64` and `x86_64` slices are present.
 - **Voicing constants are educated, not matched.** Fidelity to a specific
   hardware unit would require tuning these by ear against Mu-Tron recordings.
   That has not been done.
-- **The `x86_64` slice is built but has never been executed.** Development and
-  CI both run on Apple Silicon, so the Intel path is verified present, not
-  verified working.
+- **The `x86_64` plugin bundle has not been loaded in a host.** CI runs the
+  DSP suite natively on an Intel runner, so the engine's x86_64 code path is
+  executed and its results agree with arm64. What is still unverified is the
+  packaged AU and VST3 opening in an Intel host, which needs hardware or
+  Rosetta and a DAW.
 
 ### Behavior
 
