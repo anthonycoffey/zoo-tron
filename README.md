@@ -1,8 +1,7 @@
 # Zoo-Tron III
 
-A faithful recreation of the Musitronics **Mu-Tron III** envelope filter as an
-AU / VST3 / Standalone plugin, built with [JUCE](https://juce.com) — and tuned
-for use as an insert in Universal Audio **LUNA**.
+An envelope filter modelled on the Musitronics **Mu-Tron III**, as an
+AU / VST3 / Standalone plugin built with [JUCE](https://juce.com).
 
 It models the original's analog signal chain rather than approximating it with a
 generic auto-wah:
@@ -24,36 +23,9 @@ Prebuilt AU and VST3 builds for macOS, Windows and Linux are attached to each
 [release](https://github.com/anthonycoffey/zoo-tron/releases). They are not
 code-signed — see [Install](#install) for the one extra step macOS needs.
 
-## How this was built
-
-This is a portfolio project, so the process is documented as carefully as the DSP.
-
-The DSP here was built in a long session with Claude — the filter topology, the
-vactrol model and the anti-aliasing scheme were proposed to me with reasoning
-attached, and I approved them rather than deriving them. What I contributed was
-priority-setting, constant playing, and the one diagnosis that drove the biggest
-change in the plugin.
-
-The priority call came early and did most of the work:
-
-> Getting the best sound is #1 priority, as the likelihood of me actually
-> distributing in a professional way is slim to none.
-
-That closed the licensing, distribution and universal-build questions in a single
-move, and freed everything downstream to chase sound instead.
-
-The one real bug was found by playing, not by measuring: *some* notes would swell
-and sound awful while the rest sounded great. That asymmetry is the whole clue —
-it points at something frequency-dependent interacting with resonance, rather than
-at gain staging. It produced both the sidechain high-pass now exposed as
-**Contour** and the [nonlinear self-limiting resonance](#self-limiting-resonance)
-described below. At Q = 16 that change took the filter's peak gain from 8.0x
-input down to 0.95x — a figure you can reproduce with the [test
-suite](#tests), not just take my word for.
-
-**[Read the full design notes →](DESIGN-NOTES.md)** — the brief and the pivot, the
-tooling I built and then mostly abandoned, where fidelity stopped and taste took
-over, what I deliberately didn't build, and what's still not right.
+Design rationale — provenance of the architecture, the two decisions that
+distinguish it from a generic auto-wah, the defaults, and the known
+limitations — is in **[DESIGN-NOTES.md](DESIGN-NOTES.md)**.
 
 ## Controls
 
@@ -74,7 +46,7 @@ over, what I deliberately didn't build, and what's still not right.
 | **Sync** | Snap the LFO to the nearest host-tempo division |
 | **Width** | Stereo detune of the L/R cutoff (0–100% maps to ±25%) |
 | **Output** | Master output trim (±24 dB) |
-| **Mix** | Dry/wet (100% = faithful) |
+| **Mix** | Dry/wet blend; 100% = fully wet, as the original |
 
 ---
 
@@ -225,7 +197,7 @@ sequenceDiagram
 
 ---
 
-# The math: how Zoo-Tron actually filters
+# The math
 
 Everything below is the real arithmetic in `Source/dsp/`, with
 $f_s$ = **twice** the host sample rate.
@@ -461,6 +433,10 @@ and every channel; the linear `process` is used only by the detector's
 high-pass, where there is nothing to run away. The outputs for the current
 sample are read *before* the clip is applied, so the saturation shapes the next
 sample rather than the one it is computed from.
+
+Driven at $Q = 16$, the linear variant peaks at **8.0x** input and the
+nonlinear variant at **0.95x** — the filter stops short of unity gain where
+the linear form would ring eight times louder than its input.
 
 This is check #4 in [`tools/engine_test.cpp`](tools/engine_test.cpp), which
 drives both variants at resonance and compares their peaks — see
