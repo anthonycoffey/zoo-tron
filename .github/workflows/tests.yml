@@ -12,11 +12,29 @@
 name: Tests
 
 on:
+  # A Markdown-only change cannot affect the DSP or the build, and
+  # macos-universal is a full JUCE plugin build - around nine minutes of it.
+  # These filters keep that cost off documentation work.
+  #
+  # paths-ignore skips a run only when EVERY changed file matches, so a commit
+  # touching both code and docs still runs the whole suite. The lists are
+  # repeated rather than shared because GitHub Actions does not support YAML
+  # anchors.
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
   # release.yml calls this workflow as its gate, so the suite that guards a
   # release is the same definition that guards pull requests, not a copy.
+  # workflow_call takes no paths filter, so a release stays gated on the full
+  # suite no matter which files the tagged commit touched.
   workflow_call:
 
 jobs:
