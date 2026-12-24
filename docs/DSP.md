@@ -23,14 +23,23 @@ $$
 
 That is −18 to +31 dB, with unity near $G = 5.6$. The input capacitor adds a
 high-pass that never rises above 10 Hz. The output rounds off from 6.5 V and
-stops at 7.5 V. That clipping uses the same antiderivative anti-aliasing as
-[the drive stage](#5-adaa-drive). Changes to Gain glide over about 10 ms.
+stops at 7.5 V. Changes to Gain glide over about 10 ms.
+
+That clipping would alias if it were applied sample by sample, so it uses
+**first-order antiderivative anti-aliasing**: the average of the clipping curve
+$\sigma$ between consecutive samples, from its antiderivative $F$:
+
+$$
+y[n] = \frac{F\bigl(x[n]\bigr) - F\bigl(x[n-1]\bigr)}{x[n]-x[n-1]}
+$$
+
+When two samples are nearly equal that becomes $0/0$, so it uses $\sigma$ at their
+midpoint instead.
 
 ## 1. Detector — turning audio into a control voltage
 
 [`EnvelopeDetector.h`](../Source/dsp/EnvelopeDetector.h) is A5 and C9 of the
-[schematic](CIRCUIT.md). The preamp outputs are summed to mono and, unless Contour
-is at its minimum, high-passed at the Contour frequency. C8 then removes DC and
+[schematic](CIRCUIT.md). The preamp outputs are summed to mono. C8 then removes DC and
 A5 **half-wave** rectifies, limited to what it can put on the capacitor:
 
 $$
@@ -56,7 +65,7 @@ exponentials worked out in advance. The LED shows $v / 6.9$.
 ```mermaid
 flowchart TB
     X["x(n), mono sum of the preamp outputs"]
-    X --> HP["Contour high-pass, skipped when Off, then C8"]
+    X --> HP["C8 high-pass"]
     HP --> R["r = clamp of K*x into 0..6.9 V<br/>half-wave, K = 45 up, 129 down"]
     R --> E["v on C9<br/>charges through 330 ohms, falls towards -9 V"]
     E --> S(["v / 6.9 to the LED and scope"])
@@ -101,9 +110,7 @@ $$
 G \leftarrow \frac{G + k\,\Delta t\,G_\infty^2}{1 + k\,\Delta t\,G}
 $$
 
-which is stable at any rate and settles exactly on $G_\infty$. The Attack knob
-multiplies $k$ by $8\text{ ms}/A$ while brightening, and Release by
-$180\text{ ms}/R$ while dimming, so their defaults are the real cell.
+which is stable at any rate and settles exactly on $G_\infty$.
 
 R23 (3.9k), the 30k and 0.8, and $k$ are not on the schematic. They are typical
 values, meant to be tuned by ear.
@@ -260,46 +267,9 @@ so there is always exactly one solution.
 
 [`tools/engine_test.cpp`](../tools/engine_test.cpp) checks the gains against the
 resistor values, that clipping matches between 96 and 192 kHz, and that the
-outputs never pass the rails. The detector's high-pass still uses the plain
-linear filter in [`StateVariableFilter.h`](../Source/dsp/StateVariableFilter.h).
+outputs never pass the rails.
 
-## 5. ADAA drive
-
-The selected tap is pushed into a `tanh` waveshaper. Naive `tanh` per sample
-aliases badly on a fast-moving resonant peak, so Zoo-Tron uses **first-order
-antiderivative anti-aliasing**: instead of sampling the nonlinearity, it takes
-the average of the nonlinearity over the interval between consecutive samples,
-via its antiderivative $F(x) = \int\tanh x\,dx = \log\cosh x$:
-
-$$
-y[n] = \frac{F\bigl(x[n]\bigr) - F\bigl(x[n-1]\bigr)}{x[n]-x[n-1]}
-$$
-
-Two implementation points. `log cosh` overflows for large $x$, so it's
-evaluated in a numerically stable form; and the difference quotient is $0/0$ for
-a stationary input, so it falls back to the midpoint:
-
-$$
-\log\cosh x = |x| + \log\!\left(1+e^{-2|x|}\right) - \log 2
-$$
-
-```mermaid
-flowchart TD
-    IN["w = tap * pre<br/>pre = 1 + 6*drive, so 1 to 7"] --> D{"abs w - w_prev < 1e-4 ?"}
-    D -->|"yes, near-stationary"| T["y = tanh 0.5 * w + w_prev<br/>avoids 0/0"]
-    D -->|"no"| A["y = F w - F w_prev / w - w_prev<br/>F x = log cosh x"]
-    T --> M["out = y * makeup<br/>makeup = 1 / 1 + 1.2*drive"]
-    A --> M
-    M --> ST["w_prev := w, per channel"]
-```
-
-Below Drive 1 the shaper is crossfaded with the bare filter, so Drive at 0 is
-clean.
-
-Combined with 2× oversampling, this pushes most of what the drive and the
-resonant filter generate above the audible band rather than folding it back in.
-
-## 6. Output stage
+## 5. Output stage
 
 Back at the host rate, per sample. Output, Mix and Bypass each get a 15–20 ms
 linear ramp, so moving them never clicks:

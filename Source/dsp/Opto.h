@@ -75,32 +75,23 @@ class Photocell
 public:
     void prepare (double sampleRate) noexcept
     {
-        dt = (float) (1.0 / sampleRate);
-        setSpeed (1.0f, 1.0f);
+        step = circuit::kCellSpeed * (float) (1.0 / sampleRate);
         reset();
     }
 
     void reset() noexcept { g = 0.0f; }
 
-    // Multiples of the real cell's speed while brightening and dimming.
-    void setSpeed (float rise, float fall) noexcept
-    {
-        riseStep = circuit::kCellSpeed * rise * dt;
-        fallStep = circuit::kCellSpeed * fall * dt;
-    }
-
     // Stable at any step size, and settles exactly on its target.
     inline float process (float settled) noexcept
     {
-        const float k = settled > g ? riseStep : fallStep;
-        g = (g + k * settled * settled) / (1.0f + k * g);
+        g = (g + step * settled * settled) / (1.0f + step * g);
         return g;
     }
 
     float current() const noexcept { return g; }
 
 private:
-    float dt = 1.0f / 48000.0f, riseStep = 0.0f, fallStep = 0.0f, g = 0.0f;
+    float step = 0.0f, g = 0.0f;
 };
 
 } // namespace zt

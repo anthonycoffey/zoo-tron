@@ -1,18 +1,24 @@
 #pragma once
 
 #include "OpAmp.h"
-#include "StateVariableFilter.h"
 
 #include <cmath>
 #include <algorithm>
 
 namespace zt
 {
+inline constexpr double kPi = 3.14159265358979323846;
+
 /*  The Mu-Tron III filter: A2, A3 and A4 of the schematic in docs/CIRCUIT.md.
 
         A2 (summer)      hp = rail (G * in - k * bp - lp)
         A3 (integrator)  bp' = w * hp,   bp held within the rails
         A4 (integrator)  lp' = w * bp,   lp held within the rails
+
+    The integrators are trapezoidal (TPT), after Zavalishin ("The Art of VA Filter
+    Design") and Andrew Simper's Cytomic SVF, so the filter stays accurate up to
+    Nyquist and stable at high Peak while it sweeps. Coefficients are separate from
+    the state so that channels can share the tan() each sample.
 
     Signals are in volts. A3 inverts in the hardware; bp is kept positive here so
     the wet/dry mix behaves the same in every mode. */
@@ -51,6 +57,11 @@ inline MuTronFilterCoeffs computeMuTronCoeffs (double cutoffHz, double q, double
     return { (float) g, (float) k, (float) (2.0 - k), (float) (1.0 / (1.0 + g * (g + k))) };
 }
 
+struct FilterOutputs
+{
+    float lp, bp, hp;
+};
+
 struct MuTronFilterState
 {
     float s1 = 0.0f, s2 = 0.0f; // trapezoidal integrator states
@@ -61,7 +72,7 @@ struct MuTronFilterState
         is exactly the linear filter, so resonance is not eroded and does not
         depend on the sample rate. Otherwise the loop is solved with the limits in
         place. */
-    inline SVFOutputs process (const MuTronFilterCoeffs& c, float volts) noexcept
+    inline FilterOutputs process (const MuTronFilterCoeffs& c, float volts) noexcept
     {
         const float in = c.inGain * volts;
 

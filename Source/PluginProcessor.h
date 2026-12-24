@@ -91,10 +91,6 @@ private:
     std::atomic<float>* pOutput    = nullptr;
     std::atomic<float>* pMix       = nullptr;
     std::atomic<float>* pBypass    = nullptr;
-    std::atomic<float>* pAttack    = nullptr;
-    std::atomic<float>* pRelease   = nullptr;
-    std::atomic<float>* pDrive     = nullptr;
-    std::atomic<float>* pContour   = nullptr;
     std::atomic<float>* pSource    = nullptr;
     std::atomic<float>* pLfoRate   = nullptr;
     std::atomic<float>* pLfoShape  = nullptr;

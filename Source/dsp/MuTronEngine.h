@@ -1,6 +1,5 @@
 #pragma once
 
-#include "StateVariableFilter.h"
 #include "Preamp.h"
 #include "MuTronFilter.h"
 #include "EnvelopeDetector.h"
@@ -18,38 +17,14 @@ enum class Range     { Low = 0, High };
 enum class Direction { Up = 0, Down };
 enum class Source    { Envelope = 0, Lfo, Manual };
 
-// --- Antiderivative anti-aliased (ADAA) tanh waveshaper ----------------------
-//
-// First-order ADAA: integrate the nonlinearity once and differentiate the
-// result numerically, so the shaper is band-limited by construction instead of
-// by brute-force oversampling. F(x) = log cosh x is the antiderivative of tanh.
-// See Parker, Zavalishin & Bilbao, "Reducing the Aliasing of Nonlinear
-// Waveshaping Using Continuous-Time Convolution" (DAFx-16). The small-dx branch
-// below falls back to the midpoint value to avoid 0/0 at a stationary input.
-inline float logCoshStable (float x) noexcept
-{
-    const float a = std::fabs (x);
-    return a + std::log1p (std::exp (-2.0f * a)) - 0.6931471805599453f; // - ln 2
-}
-
-inline float adaaTanh (float x, float& x1) noexcept
-{
-    const float dx = x - x1;
-    float y;
-    if (std::fabs (dx) < 1.0e-4f) y = std::tanh (0.5f * (x + x1));
-    else                          y = (logCoshStable (x) - logCoshStable (x1)) / dx;
-    x1 = x;
-    return y;
-}
-
 /*  The full Mu-Tron III control chain:
 
-        input -> A1 preamp [Gain] ─┬─> A2-A4 filter -> [Drive] -> out
+        input -> A1 preamp [Gain] ─┬─> A2-A4 filter -> out
                                    └─> detector (below) sets the cutoff
 
-        [Contour HPF] -> A5 / C9 envelope ─┐
-                          LFO ─────────────┤ Source -> A6 and opto -> cutoff
-                          Manual ──────────┘    [Attack/Release]      (+stereo spread)
+        A5 / C9 envelope ─┐
+                     LFO ─┤ Source -> A6 and opto -> cutoff (+stereo spread)
+                  Manual ─┘
 
     The sweep "driver" (0..1) is whichever Source is selected. Width detunes the
     per-channel cutoff so the filter image widens / moves across the stereo field. */
@@ -64,14 +39,10 @@ public:
         cell.prepare (sampleRate);
         lfo.prepare (sampleRate);
 
-        detHP.reset();
-        setContour (contourHz);
-
         states.assign ((size_t) std::max (1, numChannels), MuTronFilterState{});
         preamps.assign (states.size(), PreampState{});
         gainGlide = (float) std::exp (-1.0 / (0.01 * fs));
         setGain (gainKnob);
-        updateCell();
         reset();
     }
 
@@ -80,10 +51,8 @@ public:
         detector.reset();
         cell.reset();
         lfo.reset();
-        detHP.reset();
         for (auto& s : states) s.reset();
         for (auto& p : preamps) p.reset();
-        driveX1[0] = driveX1[1] = 0.0f;
         snapGain = true;
     }
 
@@ -98,12 +67,6 @@ public:
     {
         q = circuit::peakToQ (peakKnob0to10 / 10.0f);
     }
-
-    void setAttack (float ms) noexcept  { attackMs  = ms; updateCell(); }
-    void setRelease (float ms) noexcept { releaseMs = ms; updateCell(); }
-    void setDrive (float drive0to10) noexcept { drive = std::clamp (drive0to10 / 10.0f, 0.0f, 1.0f); }
-    // At the bottom of its range Contour is out of circuit, as on the pedal.
-    void setContour (float hz) noexcept { contourHz = hz; detHPCoeffs = computeSVFCoeffs (contourHz, 0.707, fs); }
 
     void setSource (Source s) noexcept   { source = s; }
     void setLfoRate (float hz) noexcept  { lfo.setRate (hz); }
@@ -127,11 +90,6 @@ public:
     void process (float* const* data, int numCh, int numSamples) noexcept
     {
         const int chans = std::min (numCh, (int) states.size());
-        const float pre    = 1.0f + drive * 6.0f;
-        const float makeup = 1.0f / (1.0f + drive * 1.2f);
-        // Fades the shaper out near zero, so that Drive at 0 is the bare filter.
-        const float shaped = std::min (1.0f, drive * 10.0f);
-        const bool  contourOn = contourHz > kContourOff;
         const bool  perCh  = (chans == 2 && spread > 1.0e-4f);
 
         if (chans < 1) return;
@@ -154,7 +112,6 @@ public:
                 mono += data[ch][n];
             }
             mono /= (float) chans;
-            if (contourOn) mono = detHP.process (detHPCoeffs, mono).hp;
             const float envelope = detector.process (mono);
             const float lfoVal   = lfo.process();
             const bool  down     = direction == Direction::Down;
@@ -188,37 +145,23 @@ public:
                     ? computeMuTronCoeffs (fcBase * (ch == 0 ? (1.0f + spread) : (1.0f - spread)), q, fs)
                     : cShared;
 
-                const SVFOutputs o = states[(size_t) ch].process (c, data[ch][n]);
+                const FilterOutputs o = states[(size_t) ch].process (c, data[ch][n]);
                 const float tap = (mode == Mode::LowPass)  ? o.lp
                           : (mode == Mode::BandPass) ? o.bp
                                                      : o.hp;
-                const float clean  = tap / circuit::kOutputVolts;
-                const float driven = adaaTanh (clean * pre, driveX1[ch]) * makeup;
-                data[ch][n] = clean + shaped * (driven - clean);
+                data[ch][n] = tap / circuit::kOutputVolts;
             }
         }
     }
 
 private:
-    // The knobs' defaults are the real cell; other settings speed it up or slow it.
-    void updateCell() noexcept
-    {
-        cell.setSpeed (kAttackMs / attackMs, kReleaseMs / releaseMs);
-    }
-
     double fs = 44100.0;
 
     EnvelopeDetector      detector;
     Photocell             cell;
     Lfo                   lfo;
-    SVFState              detHP;
-    SVFCoeffs             detHPCoeffs;
     std::vector<PreampState> preamps;
     std::vector<MuTronFilterState> states;
-    float                 driveX1[2] = { 0.0f, 0.0f };
-
-    static constexpr float kAttackMs  = 8.0f, kReleaseMs = 180.0f;
-    static constexpr float kContourOff = 30.5f; // Hz
 
     PreampCoeffs preamp;
     float     gainKnob    = 4.0f;
@@ -226,10 +169,6 @@ private:
     float     gainGlide   = 0.0f;
     bool      snapGain    = true;
     float     q           = 2.0f;
-    float     attackMs    = kAttackMs;
-    float     releaseMs   = kReleaseMs;
-    float     drive       = 0.2f;
-    float     contourHz   = 30.0f;
     float     manualPos   = 0.5f;
     float     spread      = 0.0f;
     float     lastDriver  = 0.0f;

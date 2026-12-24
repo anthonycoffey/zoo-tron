@@ -12,17 +12,16 @@ static double rms (const std::vector<float>& v, int from)
     return std::sqrt (s / std::max (1, n));
 }
 
-// Steady-state gain (dB) of one SVF tap at frequency f, cutoff fc, Q.
-static double svfGainDb (int tap, double f, double fc, double q, double fs)
+// Steady-state gain (dB) of one filter tap at frequency f, cutoff fc, Q.
+static double filterGainDb (int tap, double f, double fc, double q, double fs)
 {
-    const auto c = zt::computeSVFCoeffs (fc, q, fs);
-    zt::SVFState st;
+    const auto c = zt::computeMuTronCoeffs (fc, q, fs);
+    zt::MuTronFilterState st;
     const int N = (int) (fs * 0.5);
     std::vector<float> out (N);
     for (int n = 0; n < N; ++n)
     {
-        const float x = (float) std::sin (2.0 * zt::kPi * f * n / fs);
-        const auto o = st.process (c, x);
+        const auto o = st.process (c, (float) std::sin (2.0 * zt::kPi * f * n / fs));
         out[n] = (tap == 0 ? o.lp : tap == 1 ? o.bp : o.hp);
     }
     const double g = rms (out, N / 2) / 0.70710678; // input RMS of unit sine
@@ -34,19 +33,19 @@ int main()
     const double fs = 48000.0;
     bool ok = true;
 
-    printf ("== SVF frequency response (fc=1000 Hz, Q=2) ==\n");
+    printf ("== Filter frequency response (fc=1000 Hz, Q=2) ==\n");
     const char* names[3] = { "LowPass ", "BandPass", "HighPass" };
     double f[3] = { 100.0, 1000.0, 8000.0 };
     for (int tap = 0; tap < 3; ++tap)
     {
         printf ("  %s:", names[tap]);
-        for (double ff : f) printf ("  %6.0fHz=%+6.1fdB", ff, svfGainDb (tap, ff, 1000.0, 2.0, fs));
+        for (double ff : f) printf ("  %6.0fHz=%+6.1fdB", ff, filterGainDb (tap, ff, 1000.0, 2.0, fs));
         printf ("\n");
     }
     // Expectations: LP passes 100/attenuates 8k; HP opposite; BP peaks at 1k.
-    ok &= svfGainDb (0, 100, 1000, 2, fs) > svfGainDb (0, 8000, 1000, 2, fs) + 20.0;
-    ok &= svfGainDb (2, 8000, 1000, 2, fs) > svfGainDb (2, 100, 1000, 2, fs) + 20.0;
-    ok &= svfGainDb (1, 1000, 1000, 2, fs) > svfGainDb (1, 100, 1000, 2, fs) + 6.0;
+    ok &= filterGainDb (0, 100, 1000, 2, fs) > filterGainDb (0, 8000, 1000, 2, fs) + 20.0;
+    ok &= filterGainDb (2, 8000, 1000, 2, fs) > filterGainDb (2, 100, 1000, 2, fs) + 20.0;
+    ok &= filterGainDb (1, 1000, 1000, 2, fs) > filterGainDb (1, 100, 1000, 2, fs) + 6.0;
     printf ("  -> shapes %s\n\n", ok ? "OK" : "FAIL");
 
     printf ("== Opto: cutoff range, sweep and lag ==\n");
@@ -246,7 +245,7 @@ int main()
         auto run = [&] (float knob, float& level)
         {
             zt::MuTronEngine eng; eng.prepare (96000.0, 1);
-            eng.setGain (knob); eng.setPeak (0.0f); eng.setDrive (0.0f); eng.setMode (zt::Mode::LowPass);
+            eng.setGain (knob); eng.setPeak (0.0f); eng.setMode (zt::Mode::LowPass);
             std::vector<float> buf (96000);
             for (int n = 0; n < 96000; ++n) buf[(size_t) n] = 0.05f * (float) std::sin (2.0 * zt::kPi * 110.0 * n / 96000.0);
             float* ch[1] = { buf.data() };
@@ -268,7 +267,7 @@ int main()
         // a little faster than the tone itself would at the louder setting.
         zt::MuTronEngine eng; eng.prepare (96000.0, 1);
         eng.setSource (zt::Source::Manual); eng.setManual (1.0f); eng.setPeak (0.0f);
-        eng.setDrive (0.0f); eng.setMode (zt::Mode::LowPass);
+        eng.setMode (zt::Mode::LowPass);
         std::vector<float> buf (4800);
         float last = 0.0f, stepBefore = 0.0f, stepAfter = 0.0f; int t = 0;
         for (int blk = 0; blk < 8; ++blk)
@@ -364,10 +363,10 @@ int main()
         printf ("  -> clipping bounded and consistent: %s\n\n", clipOk ? "OK" : "FAIL");
     }
 
-    printf ("== Drive at 0 leaves the filter clean ==\n");
+    printf ("== The engine adds nothing to the filter ==\n");
     {
         zt::MuTronEngine eng; eng.prepare (96000.0, 1);
-        eng.setSource (zt::Source::Manual); eng.setManual (0.5f); eng.setPeak (10.0f); eng.setDrive (0.0f);
+        eng.setSource (zt::Source::Manual); eng.setManual (0.5f); eng.setPeak (10.0f);
         const int N = 96000; std::vector<float> buf ((size_t) N);
         eng.setRange (zt::Range::High);
         eng.setGain (5.0f);
@@ -383,32 +382,6 @@ int main()
         const bool cleanOk = std::fabs (pk / 0.01f / want - 1.0f) < 0.01f;
         ok &= cleanOk;
         printf ("  -> engine passes the filter through: %s\n\n", cleanOk ? "OK" : "FAIL");
-    }
-
-    printf ("== Detector high-pass tames low-note over-trigger ==\n");
-    {
-        auto envForTone = [&] (double freq)
-        {
-            zt::MuTronEngine eng; eng.prepare (fs, 1);
-            eng.setGain (0.0f); eng.setPeak (5.0f); eng.setContour (90.0f);
-            const int N = 2048; std::vector<float> buf ((size_t) N);
-            float maxEnv = 0.0f;
-            for (int blk = 0; blk < 16; ++blk)
-            {
-                for (int n = 0; n < N; ++n)
-                    buf[(size_t) n] = 0.3f * (float) std::sin (2.0 * zt::kPi * freq * (blk * N + n) / fs);
-                float* ch[1] = { buf.data() };
-                eng.process (ch, 1, N);
-                maxEnv = std::max (maxEnv, eng.lastEnvelope());
-            }
-            return maxEnv;
-        };
-        const float lowEnv = envForTone (50.0);
-        const float midEnv = envForTone (300.0);
-        printf ("  50 Hz env=%.3f   300 Hz env=%.3f  (identical input level)\n", lowEnv, midEnv);
-        const bool hpOk = midEnv > lowEnv;
-        ok &= hpOk;
-        printf ("  -> with Contour at 90 Hz, lows trigger the sweep less than mids: %s\n\n", hpOk ? "OK" : "FAIL");
     }
 
     printf ("== LFO source sweeps the filter with no playing ==\n");

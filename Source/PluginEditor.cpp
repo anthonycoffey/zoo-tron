@@ -455,16 +455,10 @@ ZooTronAudioProcessorEditor::ZooTronAudioProcessorEditor (ZooTronAudioProcessor&
     setLookAndFeel (&lnf);
     addAndMakeVisible (scope);
 
-    styleKnob (gain); styleKnob (peak); styleKnob (contour);
-    styleKnob (attack); styleKnob (release); styleKnob (drive);
-    styleKnob (rate); styleKnob (width);
-    styleKnob (output); styleKnob (mix);
+    for (auto* k : { &gain, &peak, &rate, &width, &output, &mix })
+        styleKnob (*k);
     gainAtt    = std::make_unique<SA> (p.apvts, "gain",    gain);
     peakAtt    = std::make_unique<SA> (p.apvts, "peak",    peak);
-    contourAtt = std::make_unique<SA> (p.apvts, "contour", contour);
-    attackAtt  = std::make_unique<SA> (p.apvts, "attack",  attack);
-    releaseAtt = std::make_unique<SA> (p.apvts, "release", release);
-    driveAtt   = std::make_unique<SA> (p.apvts, "drive",   drive);
     outputAtt  = std::make_unique<SA> (p.apvts, "output",  output);
     mixAtt     = std::make_unique<SA> (p.apvts, "mix",     mix);
     rateAtt    = std::make_unique<SA> (p.apvts, "lfoRate", rate);
@@ -475,7 +469,7 @@ ZooTronAudioProcessorEditor::ZooTronAudioProcessorEditor (ZooTronAudioProcessor&
     modeSw  = std::make_unique<PedalSwitch> (*p.apvts.getParameter ("mode"),
                   juce::StringArray { "LP", "BP", "HP" }, std::vector<int> { 0, 1, 2 }, "MODE");
     dirSw   = std::make_unique<PedalSwitch> (*p.apvts.getParameter ("direction"),
-                  juce::StringArray { "UP", "DN" }, std::vector<int> { 0, 1 }, "SWEEP");
+                  juce::StringArray { "UP", "DN" }, std::vector<int> { 0, 1 }, "DRIVE");
     addAndMakeVisible (*rangeSw);
     addAndMakeVisible (*modeSw);
     addAndMakeVisible (*dirSw);
@@ -494,7 +488,7 @@ ZooTronAudioProcessorEditor::ZooTronAudioProcessorEditor (ZooTronAudioProcessor&
     addAndMakeVisible (footswitch);
     addAndMakeVisible (led);
 
-    setSize (600, 650);
+    setSize (600, 664);
     startTimerHz (60);
 }
 
@@ -544,49 +538,58 @@ void ZooTronAudioProcessorEditor::paint (juce::Graphics& g)
 
     g.setColour (colours::cream);
     g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-    g.drawText ("ZOO-TRON III", 40, 32, 280, 28, juce::Justification::centredLeft);
+    g.drawText ("ZOO-TRON III", 50, 32, 280, 28, juce::Justification::centredLeft);
     g.setColour (colours::textMute);
     g.setFont (juce::FontOptions (11.0f));
-    g.drawText ("envelope filter", 42, 58, 280, 14, juce::Justification::centredLeft);
-    g.drawText ("ENV", 538, 52, 44, 12, juce::Justification::centred);
+    g.drawText ("envelope filter", 52, 58, 280, 14, juce::Justification::centredLeft);
+    g.drawText ("ENV", 538, 66, 44, 12, juce::Justification::centred);
 
     g.setColour (colours::textLav);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-    const char* row1[] = { "GAIN", "PEAK", "CONTOUR", "ATTACK", "RELEASE" };
-    const char* row2[] = { "DRIVE", "RATE", "WIDTH", "OUTPUT", "MIX" };
-    const int   kx[]   = { 84, 192, 300, 408, 516 };
-    for (int i = 0; i < 5; ++i)
-    {
-        g.drawText (row1[i], kx[i] - 34, 374, 68, 14, juce::Justification::centred);
-        g.drawText (row2[i], kx[i] - 34, 462, 68, 14, juce::Justification::centred);
-    }
+    g.drawText ("GAIN", gain.getBounds().withY (gain.getBottom()).withHeight (16), juce::Justification::centred);
+    g.drawText ("PEAK", peak.getBounds().withY (peak.getBottom()).withHeight (16), juce::Justification::centred);
+
+    // Everything the original pedal did not have sits in its own strip.
+    const auto strip = extrasArea.toFloat();
+    g.setColour (colours::bodyEdge.withAlpha (0.45f));
+    g.fillRoundedRectangle (strip, 10.0f);
+    g.setColour (colours::wellStroke);
+    g.drawRoundedRectangle (strip, 10.0f, 1.0f);
+    g.setColour (colours::textMute);
+    g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+    g.drawText ("EXTRAS", extrasArea.withHeight (20).withTrimmedLeft (12), juce::Justification::centredLeft);
+
+    g.setColour (colours::textLav);
+    g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    const std::pair<const juce::Slider*, const char*> small[] = {
+        { &rate, "RATE" }, { &width, "WIDTH" }, { &output, "OUTPUT" }, { &mix, "MIX" } };
+    for (const auto& [knob, label] : small)
+        g.drawText (label, knob->getBounds().expanded (10, 0).withY (sourceSw->getBottom() - 18).withHeight (18),
+                    juce::Justification::centred);
 }
 
 void ZooTronAudioProcessorEditor::resized()
 {
-    led.setBounds (551, 31, 18, 18);
+    led.setBounds (551, 48, 18, 18);
     presetBar.setBounds (300, 24, 220, 38);
-    scope.setBounds (26, 92, 548, 196);
+    scope.setBounds (26, 92, 548, 170);
 
-    const int kx[] = { 84, 192, 300, 408, 516 };
-    gain.setBounds    (kx[0] - 32, 306, 64, 64);
-    peak.setBounds    (kx[1] - 32, 306, 64, 64);
-    contour.setBounds (kx[2] - 32, 306, 64, 64);
-    attack.setBounds  (kx[3] - 32, 306, 64, 64);
-    release.setBounds (kx[4] - 32, 306, 64, 64);
-    drive.setBounds   (kx[0] - 32, 394, 64, 64);
-    rate.setBounds    (kx[1] - 32, 394, 64, 64);
-    width.setBounds   (kx[2] - 32, 394, 64, 64);
-    output.setBounds  (kx[3] - 32, 394, 64, 64);
-    mix.setBounds     (kx[4] - 32, 394, 64, 64);
+    // The pedal's own five controls.
+    gain.setBounds (46, 276, 104, 104);
+    peak.setBounds (450, 276, 104, 104);
+    modeSw->setBounds  (180, 286, 76, 92);
+    rangeSw->setBounds (264, 286, 76, 92);
+    dirSw->setBounds   (348, 286, 76, 92);
 
-    rangeSw->setBounds (29, 490, 70, 84);
-    modeSw->setBounds  (99, 490, 70, 84);
-    dirSw->setBounds   (169, 490, 70, 84);
-    footswitch.setBounds (250, 484, 100, 122);
-    sourceSw->setBounds  (361, 490, 70, 84);
-    shapeSw->setBounds   (431, 490, 70, 84);
-    syncSw->setBounds    (501, 490, 70, 84);
+    extrasArea = { 26, 410, 548, 112 };
+    auto row = extrasArea.withTrimmedTop (20).withTrimmedBottom (6).reduced (6, 0);
+    const int cell = row.getWidth() / 7;
+    for (auto* s : { sourceSw.get(), shapeSw.get(), syncSw.get() })
+        s->setBounds (row.removeFromLeft (cell).withSizeKeepingCentre (70, row.getHeight()));
+    for (auto* k : { &rate, &width, &output, &mix })
+        k->setBounds (row.removeFromLeft (cell).withTrimmedBottom (18).withSizeKeepingCentre (56, 56));
+
+    footswitch.setBounds (250, 526, 100, 124);
 }
 
 void ZooTronAudioProcessorEditor::timerCallback()
