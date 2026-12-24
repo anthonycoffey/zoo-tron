@@ -12,9 +12,9 @@ generic auto-wah:
 - **Envelope detector** — the pedal's half-wave rectifier and capacitor: a
   near-instant rise, a straight-line fall, and more sensitivity in Down. An
   optional **sidechain high-pass** (Contour) stops fat low notes over-triggering.
-- **Vactrol (opto-isolator)** — fast attack, slow *level-dependent* release
-  (set by the Attack/Release knobs); the source of the Mu-Tron's vocal,
-  rubbery sweep.
+- **Opto-isolator** — a light source and photocells that set the filter's cutoff.
+  The photocell reacts fast in the light and slows down as it darkens; the source
+  of the Mu-Tron's vocal, rubbery sweep.
 - **State-variable filter** — from the same schematic: the pedal's own Peak range and gain, limited by
   its op-amps' supply rails, with Low Pass / Band Pass / High Pass taps.
 - **ADAA drive** — antiderivative anti-aliased `tanh` saturation, 2× oversampled.
@@ -36,8 +36,8 @@ limitations — is in **[DESIGN-NOTES.md](DESIGN-NOTES.md)**.
 | **Gain** | Input preamp, as on the pedal — louder, then dirtier, and a deeper sweep, all together |
 | **Peak** | Resonance / Q (quack); approaches self-oscillation near max |
 | **Contour** | Sidechain high-pass on the detector — tightens low-note response. Off at minimum, as on the pedal |
-| **Attack** | How fast the filter opens on a note |
-| **Release** | How slowly it closes (keeps the vactrol's level-dependent tail) |
+| **Attack** | How fast the photocell brightens; 8 ms is the real one |
+| **Release** | How slowly the photocell darkens; 180 ms is the real one |
 | **Drive** | Anti-aliased analog grit into the output stage |
 | **Range** | Low or High frequency sweep band |
 | **Mode** | Low Pass / Band Pass / High Pass |
@@ -144,12 +144,12 @@ flowchart TD
         SUM["Sum the preamp outputs, divide by N"] --> DHP["Contour high-pass<br/>skipped when Off"]
         DHP --> RECT["A5 half-wave rectifier<br/>45x in Up, 129x in Down"]
         RECT --> SENS["C9 capacitor voltage<br/>0 to 6.9 V, scaled to 0..1"]
-        SENS --> VAC["Vactrol<br/>Attack, level-dependent Release"]
-        VAC --> SRC{"Source"}
+        SENS --> SRC{"Source"}
         LFO["LFO<br/>sine, triangle, square, sample and hold"] --> SRC
         MAN["Manual position"] --> SRC
         SRC --> DIR{"Direction"}
-        DIR --> LAW["Cutoff law<br/>fc = fcMin * 2 ^ octaves * sweep"]
+        DIR --> VAC["A6 and the opto<br/>light, then photocell lag"]
+        VAC --> LAW["Cutoff<br/>1/220k + photocell, over C"]
     end
 
     subgraph audio["Audio path — per sample, per channel"]
@@ -201,7 +201,7 @@ sequenceDiagram
 
 ---
 
-The arithmetic behind each stage — preamp, detector, vactrol, cutoff law, the
+The arithmetic behind each stage — preamp, detector, opto, cutoff, the
 state-variable filter, op-amp clipping, ADAA drive and the output
 stage — is in **[docs/DSP.md](docs/DSP.md)**.
 
@@ -212,9 +212,9 @@ stage — is in **[docs/DSP.md](docs/DSP.md)**.
 | Gain | $A$ | preamp gain | $120\text{k}/(3.3\text{k} + R_G)$, $R_G$ = 1M to 0, reverse-log taper |
 | Peak | $Q$ | SVF damping $k = 1/Q$ | $(4.7\text{k} + R_P)/9.4\text{k}$, $R_P$ = 12k to 162k, log taper |
 | Contour | $f_c^{\,\text{det}}$ | detector high-pass | Off, then 30–200 Hz, skewed |
-| Attack | $c_A$ | vactrol rise pole | $e^{-1/(Af_s)}$, 1–50 ms |
-| Release | $c_{\text{bright}}, c_{\text{dark}}$ | vactrol fall poles | $R/2$ and $2R$, $R$ = 20–600 ms |
-| Range | $f_{\min}, N$ | sweep band | 80 Hz/4.00 oct or 180 Hz/4.25 oct |
+| Attack | $k_{\text{rise}}$ | photocell speed, brightening | 8 ms ÷ $A$, $A$ = 1–50 ms |
+| Release | $k_{\text{fall}}$ | photocell speed, dimming | 180 ms ÷ $R$, $R$ = 20–600 ms |
+| Range | $C$ | filter capacitors | 4000 pF or 1800 pF: up from 181 Hz or 402 Hz |
 | Drive | pre, makeup | ADAA gain staging | $1+6d$ in, $1/(1+1.2d)$ out |
 | Width | $w$ | L/R cutoff detune | $0.25 \times \text{Width}/100$ |
 | Rate | — | LFO increment, or Manual position | $0.05$–20 Hz, skewed |
@@ -320,7 +320,7 @@ Thirteen checks run, each printing `OK` or `FAIL`:
 | Check | Asserts |
 |---|---|
 | SVF frequency response | LP passes lows and cuts 8 kHz, HP the reverse, BP peaks at $f_c$ |
-| Vactrol dynamics | release is measurably slower than attack |
+| Opto | silence rests at 402 and 181 Hz, Down rests open, and the photocell reaches 100k in 35 ms |
 | Full-engine sweep | a louder burst opens the filter further, and the output stays finite |
 | Preamp | gain at both ends of the knob, the low cut and the rail limit match the schematic |
 | Envelope detector | C9's voltage matches a fine-step simulation of the circuit, and falls in the right time |
@@ -346,10 +346,10 @@ preamp, detector and filter checks matter most: they tie the engine to the
 | [`Source/dsp/MuTronEngine.h`](Source/dsp/MuTronEngine.h) | control path, cutoff law, per-channel audio path, ADAA drive |
 | [`Source/dsp/StateVariableFilter.h`](Source/dsp/StateVariableFilter.h) | linear TPT/Cytomic SVF, used by the detector's high-pass |
 | [`Source/dsp/Preamp.h`](Source/dsp/Preamp.h) | the Gain stage: A1 of the schematic |
-| [`Source/dsp/OpAmp.h`](Source/dsp/OpAmp.h) | volts at full scale, op-amp rails and pot taper, shared by all three |
+| [`Source/dsp/OpAmp.h`](Source/dsp/OpAmp.h) | volts at full scale, op-amp rails and pot taper, shared by the circuit stages |
 | [`Source/dsp/MuTronFilter.h`](Source/dsp/MuTronFilter.h) | the audio filter: A2–A4 of the schematic, with op-amp clipping |
 | [`Source/dsp/EnvelopeDetector.h`](Source/dsp/EnvelopeDetector.h) | the envelope: A5 and C9 of the schematic |
-| [`Source/dsp/Vactrol.h`](Source/dsp/Vactrol.h) | opto-isolator model, level-dependent release |
+| [`Source/dsp/Opto.h`](Source/dsp/Opto.h) | A6 and the photocells, with the values to tune by ear at the top |
 | [`Source/dsp/Lfo.h`](Source/dsp/Lfo.h) | unipolar sine / triangle / square / sample-and-hold |
 | [`Source/PluginProcessor.cpp`](Source/PluginProcessor.cpp) | parameter layout, oversampling, mix/trim/bypass, UI telemetry |
 | [`Source/PluginEditor.cpp`](Source/PluginEditor.cpp) | big-box UI, filter scope, spectrum, preset bar |

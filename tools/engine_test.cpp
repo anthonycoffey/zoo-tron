@@ -49,16 +49,49 @@ int main()
     ok &= svfGainDb (1, 1000, 1000, 2, fs) > svfGainDb (1, 100, 1000, 2, fs) + 6.0;
     printf ("  -> shapes %s\n\n", ok ? "OK" : "FAIL");
 
-    printf ("== Vactrol dynamics (fast attack, slow level-dependent release) ==\n");
-    zt::Vactrol vac; vac.prepare (fs);
-    int riseSamps = -1, fallSamps = -1;
-    for (int n = 0; n < (int) (fs * 0.02); ++n) { vac.process (1.0f); if (riseSamps < 0 && vac.current() > 0.9f) riseSamps = n; }
-    for (int n = 0; n < (int) (fs * 1.0);  ++n) { vac.process (0.0f); if (fallSamps < 0 && vac.current() < 0.1f) fallSamps = n; }
-    printf ("  attack to 0.9: %.1f ms   release to 0.1: %.1f ms\n",
-            1000.0 * riseSamps / fs, 1000.0 * fallSamps / fs);
-    const bool vacOk = (riseSamps > 0 && fallSamps > riseSamps * 5);
-    ok &= vacOk;
-    printf ("  -> release slower than attack: %s\n\n", vacOk ? "OK" : "FAIL");
+    printf ("== Opto: cutoff range, sweep and lag ==\n");
+    {
+        bool optoOk = true;
+        auto near = [] (double got, double want, double tol) { return std::fabs (got / want - 1.0) < tol; };
+
+        // Silence, straight from the resistors and capacitors: 1 / (2 pi 220k C).
+        const double floorHi = 1.0 / (2.0 * zt::kPi * 220.0e3 * 1800e-12), floorLo = 1.0 / (2.0 * zt::kPi * 220.0e3 * 4000e-12);
+        for (bool low : { false, true })
+            for (bool down : { false, true })
+            {
+                zt::MuTronEngine eng; eng.prepare (96000.0, 1);
+                eng.setRange (low ? zt::Range::Low : zt::Range::High);
+                eng.setDirection (down ? zt::Direction::Down : zt::Direction::Up);
+                std::vector<float> buf (96000);
+                float* ch[1] = { buf.data() };
+                eng.process (ch, 1, 96000);
+                const float rest = eng.lastCutoff();
+                for (int n = 0; n < 96000; ++n) buf[(size_t) n] = 0.9f * (float) std::sin (2.0 * zt::kPi * 440.0 * n / 96000.0);
+                eng.process (ch, 1, 96000);
+                const float played = eng.lastCutoff();
+                printf ("  %-4s %-4s: at rest %5.0f Hz, playing hard %5.0f Hz\n", low ? "Low" : "High", down ? "Down" : "Up", rest, played);
+                if (! down) optoOk &= near (rest, low ? floorLo : floorHi, 0.01) && played > rest * 8.0f;
+                else        optoOk &= rest > played * 4.0f;
+            }
+
+        // The cell itself, against the figures it is meant to have.
+        for (double rate : { 88200.0, 192000.0 })
+        {
+            zt::Photocell cell; cell.prepare (rate);
+            const float bright = zt::circuit::cellConductance (0.01f * zt::circuit::kR23); // 10 mA
+            int rise = 0; while (cell.process (bright) < 0.632f * bright) ++rise;
+            for (int n = 0; n < (int) rate; ++n) cell.process (bright);
+            const double lit = 1.0 / cell.current();
+            int fall = 0; while (cell.process (0.0f) > 1.0e-5f) ++fall;
+            int fall2 = 0; while (cell.process (0.0f) > 0.5e-5f) ++fall2;
+            printf ("  cell at 10 mA, fs=%6.0f: %.1fk lit, rises in %.1f ms, dark to 100k in %.0f ms, on to 200k in %.0f ms more\n",
+                    rate, lit * 1.0e-3, 1000.0 * rise / rate, 1000.0 * fall / rate, 1000.0 * fall2 / rate);
+            optoOk &= near (lit, 30.0e3 * std::pow (10.0, -0.8), 0.01) && near (fall / rate, 0.035, 0.1)
+                   && rise / rate < 0.003 && fall2 > fall;
+        }
+        ok &= optoOk;
+        printf ("  -> opto: %s\n\n", optoOk ? "OK" : "FAIL");
+    }
 
     printf ("== Full engine: louder input sweeps further, output stays finite ==\n");
     auto burstPeak = [&] (float amp)
@@ -87,7 +120,7 @@ int main()
             }
             maxEnv = std::max (maxEnv, eng.lastEnvelope());
         }
-        printf ("  amp=%.2f -> peak vactrol=%.3f  peak out=%.3f  finite=%s\n",
+        printf ("  amp=%.2f -> peak envelope=%.3f  peak out=%.3f  finite=%s\n",
                 amp, maxEnv, maxAbs, finite ? "yes" : "NO");
         ok &= finite;
         return maxEnv;
@@ -338,9 +371,10 @@ int main()
         const int N = 96000; std::vector<float> buf ((size_t) N);
         eng.setRange (zt::Range::High);
         eng.setGain (5.0f);
-        const double fc = 180.0 * std::pow (2.0, 4.25 * 0.5);
-        for (int n = 0; n < N; ++n) buf[(size_t) n] = 0.01f * (float) std::sin (2.0 * zt::kPi * fc * n / 96000.0);
         float* ch[1] = { buf.data() };
+        eng.process (ch, 1, N); // silence, while the photocell settles
+        const double fc = eng.lastCutoff();
+        for (int n = 0; n < N; ++n) buf[(size_t) n] = 0.01f * (float) std::sin (2.0 * zt::kPi * fc * n / 96000.0);
         eng.process (ch, 1, N);
         const float want = 162.0f / 4.7f * zt::circuit::preampGain (0.5f) * zt::circuit::kInputVolts / zt::circuit::kOutputVolts;
         float pk = 0.0f;

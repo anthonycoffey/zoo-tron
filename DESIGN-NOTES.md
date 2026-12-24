@@ -5,11 +5,10 @@ map. This document covers the reasoning behind them.
 
 ## Scope
 
-Zoo-Tron III is mostly a **behavioral model, not a circuit model.** It reproduces what
-the Mu-Tron III does, by construction, rather than simulating what it is made
-of. The exceptions are the input preamp, the envelope detector and the filter, which are built from the
-1975 schematic; the rest is following, in the order set out in
-[docs/CIRCUIT.md](docs/CIRCUIT.md#migration-plan). No constant was measured
+Zoo-Tron III's signal path is **a model of the 1975 circuit**: the preamp,
+filter, envelope detector and opto driver all follow the schematic in
+[docs/CIRCUIT.md](docs/CIRCUIT.md). The photocell is the exception. The schematic
+doesn't describe it, so its values are typical ones. Nothing has been measured
 against hardware.
 
 The original has five controls — Gain, Peak, Range, Mode, Direction. This has
@@ -45,9 +44,8 @@ Both are cited in the source at the point of use.
 Every voicing constant is an educated value selected to behave correctly and
 feel right:
 
-- 80 Hz / 180 Hz sweep floors
-- 4.00 / 4.25 octave sweep spans
-- 0.5x / 2x vactrol release spread
+- the opto: R23 at 3.9k, and photocell figures typical of a VTL5C3, all at the top
+  of [`Opto.h`](Source/dsp/Opto.h)
 - the ±7.5 V op-amp rails, the 15% taper of the Gain and Peak pots, and the levels at
   0 dBFS (1 V in, 2 V out):
   typical values, because the schematic doesn't give them

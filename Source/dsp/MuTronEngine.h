@@ -4,7 +4,7 @@
 #include "Preamp.h"
 #include "MuTronFilter.h"
 #include "EnvelopeDetector.h"
-#include "Vactrol.h"
+#include "Opto.h"
 #include "Lfo.h"
 
 #include <vector>
@@ -47,10 +47,9 @@ inline float adaaTanh (float x, float& x1) noexcept
         input -> A1 preamp [Gain] ─┬─> A2-A4 filter -> [Drive] -> out
                                    └─> detector (below) sets the cutoff
 
-        [Contour HPF] -> A5 / C9 envelope
-              -> vactrol[Attack/Release] ─┐
-                          LFO ────────────┤ Source -> cutoff law (+stereo spread)
-                          Manual ─────────┘
+        [Contour HPF] -> A5 / C9 envelope ─┐
+                          LFO ─────────────┤ Source -> A6 and opto -> cutoff
+                          Manual ──────────┘    [Attack/Release]      (+stereo spread)
 
     The sweep "driver" (0..1) is whichever Source is selected. Width detunes the
     per-channel cutoff so the filter image widens / moves across the stereo field. */
@@ -62,7 +61,7 @@ public:
     {
         fs = sampleRate;
         detector.prepare (sampleRate);
-        vactrol.prepare (sampleRate);
+        cell.prepare (sampleRate);
         lfo.prepare (sampleRate);
 
         detHP.reset();
@@ -72,15 +71,14 @@ public:
         preamps.assign (states.size(), PreampState{});
         gainGlide = (float) std::exp (-1.0 / (0.01 * fs));
         setGain (gainKnob);
-        updateRange();
-        updateVactrol();
+        updateCell();
         reset();
     }
 
     void reset()
     {
         detector.reset();
-        vactrol.reset();
+        cell.reset();
         lfo.reset();
         detHP.reset();
         for (auto& s : states) s.reset();
@@ -101,8 +99,8 @@ public:
         q = circuit::peakToQ (peakKnob0to10 / 10.0f);
     }
 
-    void setAttack (float ms) noexcept  { attackMs  = ms; updateVactrol(); }
-    void setRelease (float ms) noexcept { releaseMs = ms; updateVactrol(); }
+    void setAttack (float ms) noexcept  { attackMs  = ms; updateCell(); }
+    void setRelease (float ms) noexcept { releaseMs = ms; updateCell(); }
     void setDrive (float drive0to10) noexcept { drive = std::clamp (drive0to10 / 10.0f, 0.0f, 1.0f); }
     // At the bottom of its range Contour is out of circuit, as on the pedal.
     void setContour (float hz) noexcept { contourHz = hz; detHPCoeffs = computeSVFCoeffs (contourHz, 0.707, fs); }
@@ -113,7 +111,7 @@ public:
     void setManual (float pos0to1) noexcept { manualPos = std::clamp (pos0to1, 0.0f, 1.0f); }
     void setWidth (float w0to1) noexcept { spread = std::clamp (w0to1, 0.0f, 1.0f) * 0.25f; }
 
-    void setRange (Range r) noexcept     { range = r; updateRange(); }
+    void setRange (Range r) noexcept     { range = r; }
     void setMode (Mode m) noexcept       { mode = m; }
     void setDirection (Direction d) noexcept
     {
@@ -157,16 +155,27 @@ public:
             }
             mono /= (float) chans;
             if (contourOn) mono = detHP.process (detHPCoeffs, mono).hp;
-            const float v = vactrol.process (detector.process (mono) / circuit::kEnvelopeMax);
+            const float envelope = detector.process (mono);
+            const float lfoVal   = lfo.process();
+            const bool  down     = direction == Direction::Down;
 
-            const float lfoVal = lfo.process();
-            const float driver = (source == Source::Envelope) ? v
-                               : (source == Source::Lfo)      ? lfoVal
-                                                              : manualPos;
-            lastDriver = driver;
+            float lamp;
+            if (source == Source::Envelope)
+            {
+                lastDriver = envelope / circuit::kEnvelopeMax;
+                lamp = circuit::lampVolts (envelope, down);
+            }
+            else
+            {
+                // LFO and Manual take the envelope's place at the light source.
+                // Squared, so that they sweep about evenly in pitch.
+                lastDriver = (source == Source::Lfo) ? lfoVal : manualPos;
+                const float s = down ? 1.0f - lastDriver : lastDriver;
+                lamp = circuit::kLampMax * s * s;
+            }
 
-            const float sweep  = (direction == Direction::Up) ? driver : (1.0f - driver);
-            const float fcBase = fcMin * std::pow (2.0f, octaves * sweep);
+            const float fcBase = circuit::cutoffHz (cell.process (circuit::cellConductance (lamp)),
+                                                    range == Range::Low);
             lastFc = fcBase;
 
             MuTronFilterCoeffs cShared;
@@ -191,21 +200,16 @@ public:
     }
 
 private:
-    void updateRange() noexcept
+    // The knobs' defaults are the real cell; other settings speed it up or slow it.
+    void updateCell() noexcept
     {
-        if (range == Range::Low) { fcMin = 80.0f;  octaves = 4.00f; }
-        else                     { fcMin = 180.0f; octaves = 4.25f; }
-    }
-
-    void updateVactrol() noexcept
-    {
-        vactrol.setTimes (attackMs, releaseMs * 0.5, releaseMs * 2.0);
+        cell.setSpeed (kAttackMs / attackMs, kReleaseMs / releaseMs);
     }
 
     double fs = 44100.0;
 
     EnvelopeDetector      detector;
-    Vactrol               vactrol;
+    Photocell             cell;
     Lfo                   lfo;
     SVFState              detHP;
     SVFCoeffs             detHPCoeffs;
@@ -213,6 +217,7 @@ private:
     std::vector<MuTronFilterState> states;
     float                 driveX1[2] = { 0.0f, 0.0f };
 
+    static constexpr float kAttackMs  = 8.0f, kReleaseMs = 180.0f;
     static constexpr float kContourOff = 30.5f; // Hz
 
     PreampCoeffs preamp;
@@ -221,16 +226,14 @@ private:
     float     gainGlide   = 0.0f;
     bool      snapGain    = true;
     float     q           = 2.0f;
-    float     attackMs    = 8.0f;
-    float     releaseMs   = 180.0f;
+    float     attackMs    = kAttackMs;
+    float     releaseMs   = kReleaseMs;
     float     drive       = 0.2f;
     float     contourHz   = 30.0f;
     float     manualPos   = 0.5f;
     float     spread      = 0.0f;
     float     lastDriver  = 0.0f;
     float     lastFc      = 1000.0f;
-    float     fcMin       = 180.0f;
-    float     octaves     = 4.25f;
 
     Source    source      = Source::Envelope;
     Range     range       = Range::High;

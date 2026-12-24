@@ -39,7 +39,7 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     PresetManager presetManager { apvts };
 
-    // Read by the editor: vactrol "light" level (0..1) and the live filter state
+    // Read by the editor: envelope or LFO level (0..1) and the live filter state
     // (current cutoff Hz + Q) that drives the response-curve display.
     std::atomic<float> envelopeOut  { 0.0f };
     std::atomic<float> cutoffOut    { 1000.0f };
