@@ -11,8 +11,8 @@ The signal path these stages sit inside is documented under
 ## The preamp — Gain
 
 [`Preamp.h`](../Source/dsp/Preamp.h) is A1 of the
-[schematic](CIRCUIT.md). It works in volts, with 0 dBFS standing for 4.36 V
-(+12 dBu), and its output feeds both the filter and the detector. The Gain knob
+[schematic](CIRCUIT.md). It works in volts, with 0 dBFS standing for 1 V,
+and its output feeds both the filter and the detector. The Gain knob
 $G \in [0,10]$ turns a reverse-log 1M pot:
 
 $$
@@ -28,46 +28,38 @@ stops at 7.5 V. That clipping uses the same antiderivative anti-aliasing as
 
 ## 1. Detector — turning audio into a control voltage
 
-The preamp outputs are summed to mono, passed through the **high-pass tap of a 0.707-Q
-SVF** at the Contour frequency (30–200 Hz, default 90 Hz), then full-wave
-rectified and smoothed by a one-pole whose coefficient switches on whether the
-envelope is rising or falling:
+[`EnvelopeDetector.h`](../Source/dsp/EnvelopeDetector.h) is A5 and C9 of the
+[schematic](CIRCUIT.md). The preamp outputs are summed to mono and, unless Contour
+is at its minimum, high-passed at the Contour frequency. C8 then removes DC and
+A5 **half-wave** rectifies, limited to what it can put on the capacitor:
 
 $$
-d[n] = \mathrm{HP}_{f_c=\text{Contour}}\bigl(x[n]\bigr), \qquad
-e[n] = \alpha\,e[n-1] + (1-\alpha)\,\bigl|d[n]\bigr|
+r = \mathrm{clamp}\bigl(K\,x,\;0,\;6.9\text{ V}\bigr), \qquad
+K = \begin{cases} 45 & \text{Up} \\ 129 & \text{Down} \end{cases}
 $$
 
-$$
-\alpha = \exp\!\left(\frac{-1}{\tau f_s}\right), \qquad
-\tau = \begin{cases}
-3\ \text{ms} & \bigl|d[n]\bigr| > e[n-1] \quad\text{(rising)}\\[2pt]
-35\ \text{ms} & \text{otherwise} \quad\text{(falling)}
-\end{cases}
-$$
-
-Those times are **deliberately fixed and fast** — this stage only needs to be a
-clean envelope. All the character comes from the vactrol after it, which is what
-the Attack and Release knobs actually control. Throughout this section the time
-constants enter the exponent in **seconds**, so the millisecond figures above are
-converted first.
-
-The result is scaled and clamped to a normalized 0–1 "light level". With $e$ in
-volts, $S$ is a fixed stand-in until the detector is built from the schematic;
-the Gain knob already acts on the preamp before it:
+$r$ charges C9 through 330 Ω, but can't discharge it. Only R18 does that, pulling
+towards −9 V. In Down, R21 also pulls towards 3.6 V through 120 kΩ:
 
 $$
-S = 0.95\ \text{V}^{-1}, \qquad
-u[n] = \mathrm{clamp}\bigl(S\,e[n],\;0,\;1\bigr)
+C_9 \frac{dv}{dt} = \frac{\max(r - v,\;0)}{330}
+- \frac{v + 9}{47\text{k}}
+\;\underbrace{-\;\frac{v - 3.6}{120\text{k}}}_{\text{Down only}},
+\qquad v \ge 0
 $$
+
+So $v$ rises in a millisecond or two and falls almost in a straight line, about
+130 ms from full. It also sags between the peaks of a low note, and that ripple
+reaches the filter. Each branch is linear, so the code steps it exactly, with the
+exponentials worked out in advance. The next stage takes $u = v / 6.9$.
 
 ```mermaid
 flowchart TB
     X["x(n), mono sum of the preamp outputs"]
-    X --> HP["d(n) = high-pass tap at the Contour frequency"]
-    HP --> R["r(n) = abs d(n), full-wave rectify"]
-    R --> E["e(n) = a*e(n-1) + (1-a)*r(n)<br/>a = exp of -1 / tau*fs,  tau = 3 ms up, 35 ms down"]
-    E --> S["u(n) = clamp of S*e(n) into 0..1<br/>S = 0.95 per volt"]
+    X --> HP["Contour high-pass, skipped when Off, then C8"]
+    HP --> R["r = clamp of K*x into 0..6.9 V<br/>half-wave, K = 45 up, 129 down"]
+    R --> E["v on C9<br/>charges through 330 ohms, falls towards -9 V"]
+    E --> S["u = v / 6.9, so 0..1"]
     S --> V["v(n) = c*v(n-1) + (1-c)*u(n)<br/>c chosen by rising vs falling, and by v(n-1) on release"]
     V --> OUT(["driver in 0..1"])
 ```
@@ -250,7 +242,7 @@ at Q = 17.7, both properties are non-negotiable.
 ### Op-amp clipping
 
 [`MuTronFilter.h`](../Source/dsp/MuTronFilter.h) works on the preamp's output, in
-volts. Each op-amp output is limited to
+volts, and 2 V of its output becomes 0 dBFS. Each op-amp output is limited to
 $V_r = \pm 7.5\text{ V}$, what a 4558 can typically swing on ±9 V. With
 $h, b, l$ for the high-, band- and low-pass outputs:
 

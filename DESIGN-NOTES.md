@@ -7,7 +7,7 @@ map. This document covers the reasoning behind them.
 
 Zoo-Tron III is mostly a **behavioral model, not a circuit model.** It reproduces what
 the Mu-Tron III does, by construction, rather than simulating what it is made
-of. The exceptions are the input preamp and the filter, which are built from the
+of. The exceptions are the input preamp, the envelope detector and the filter, which are built from the
 1975 schematic; the rest is following, in the order set out in
 [docs/CIRCUIT.md](docs/CIRCUIT.md#migration-plan). No constant was measured
 against hardware.
@@ -48,9 +48,8 @@ feel right:
 - 80 Hz / 180 Hz sweep floors
 - 4.00 / 4.25 octave sweep spans
 - 0.5x / 2x vactrol release spread
-- 0.95 of envelope per volt out of the preamp, a stand-in until the detector is
-  built from the schematic
-- the ±7.5 V op-amp rails, the 15% taper of the Gain and Peak pots, and 4.36 V at 0 dBFS:
+- the ±7.5 V op-amp rails, the 15% taper of the Gain and Peak pots, and the levels at
+  0 dBFS (1 V in, 2 V out):
   typical values, because the schematic doesn't give them
 
 None were matched against a hardware unit. See
@@ -68,13 +67,20 @@ interacting with resonance.
 
 ### Detector sidechain high-pass — exposed as Contour
 
-Low-frequency content carries disproportionate energy into a full-wave
-rectifier, so fat low notes over-trigger the envelope follower. A tunable
-high-pass on the detector's input (30–200 Hz, default 90 Hz) removes that bias
-without altering the audio path.
+Fat low notes can over-trigger the envelope detector. A tunable high-pass on its
+input (30–200 Hz) removes that bias without altering the audio path.
 
-Contour was a fixed internal constant at 90 Hz before it became a control,
-which is why that is its default.
+The pedal has nothing like it, so Contour is off by default, at the bottom of its
+range.
+
+### One volt at full scale
+
+The pedal's detector is sensitive: 0.15 V out of the preamp nearly fills it. With
+0 dBFS standing for a realistic interface level of around 4 V, a normally
+recorded track pinned the sweep open almost anywhere on the Gain knob. Treating
+0 dBFS as 1 V, a hot guitar, spreads the sweep across the knob. The output is
+scaled separately, by 2 V, so that the default patch comes out near the level it
+went in.
 
 ### Resonance limited by the op-amp rails
 
@@ -90,9 +96,10 @@ higher sample rates. Band-pass gain at resonance, 800 Hz, Peak at maximum:
 | Input | Old filter, 96 / 192 kHz | Now, either rate |
 |---|---|---|
 | 0.01 | 13.3 / 11.7 | 34.5 |
-| 0.1 | 4.2 / 3.4 | about 17, clipping |
+| 0.1 | 4.2 / 3.4 | 34.5 |
 
-The new figures are higher partly because the circuit has gain of its own: 34.5
+Clipping starts at about 0.2 V into the filter at this setting. The new figures
+are higher partly because the circuit has gain of its own: 34.5
 is R9 plus the Peak pot over R5. The mechanism is in
 [Op-amp clipping](docs/DSP.md#op-amp-clipping).
 
@@ -106,7 +113,7 @@ The defaults are a voiced starting point, not a neutral one:
 | Mix | 100% wet | original signal path |
 | Width | 0% | mono-compatible |
 | Source | Envelope | original behavior |
-| Contour | 90 Hz | the value it held as an internal constant |
+| Contour | Off | not on the pedal |
 | **Drive** | **2 / 10** | **deliberately saturated** |
 
 Drive at 2 means the default patch is already slightly driven. For the clean

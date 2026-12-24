@@ -133,6 +133,81 @@ int main()
         printf ("  -> gain, low cut and rails: %s\n\n", preOk ? "OK" : "FAIL");
     }
 
+    printf ("== Envelope detector follows the circuit ==\n");
+    {
+        // C9 computed the slow way: tiny steps through the circuit's own currents.
+        auto reference = [] (const std::vector<double>& in, double rate, bool down)
+        {
+            const int sub = 32;
+            const double rin = down ? 22.0e3 * 12.0e3 / 34.0e3 : 22.0e3, dt = 1.0 / (rate * sub);
+            double c8 = 0.0, c9 = 0.0, prev = 0.0;
+            std::vector<double> out;
+            for (double x : in)
+            {
+                for (int i = 1; i <= sub; ++i)
+                {
+                    const double a1 = prev + (x - prev) * i / sub;
+                    const double current = (a1 - c8) / rin;
+                    c8 += dt * current / 2.2e-6;
+                    const double a5 = std::clamp (current * 1.0e6, 0.0, (double) zt::circuit::kEnvelopeMax);
+                    double amps = -(c9 + 9.0) / 47.0e3;
+                    if (a5 > c9) amps += (a5 - c9) / 330.0;
+                    if (down)    amps += (3.6 - c9) / 120.0e3;
+                    c9 = std::max (0.0, c9 + dt * amps / 4.7e-6);
+                }
+                prev = x;
+                out.push_back (c9);
+            }
+            return out;
+        };
+
+        bool detOk = true;
+        for (bool down : { false, true })
+        {
+            for (double rate : { 88200.0, 192000.0 })
+            {
+                // Low E at two levels, then silence.
+                std::vector<double> in;
+                for (int n = 0; n < (int) (rate * 0.7); ++n)
+                {
+                    const double t = n / rate, amp = t < 0.2 ? 0.03 : t < 0.4 ? 0.1 : 0.0;
+                    in.push_back (amp * std::sin (2.0 * zt::kPi * 82.41 * t));
+                }
+                const auto want = reference (in, rate, down);
+                zt::EnvelopeDetector det; det.prepare (rate); det.setDown (down);
+                double worst = 0.0, top = 0.0, lo = 9.0, hi = 0.0;
+                for (size_t n = 0; n < in.size(); ++n)
+                {
+                    const double got = det.process ((float) in[n]);
+                    worst = std::max (worst, std::fabs (got - want[n]));
+                    top = std::max (top, got);
+                    if (n > (size_t) (rate * 0.35) && n < (size_t) (rate * 0.4)) { lo = std::min (lo, got); hi = std::max (hi, got); }
+                }
+                printf ("  %-4s fs=%6.0f: peak %.2f V, ripple %.2f V, worst error %.3f V\n", down ? "Down" : "Up", rate, top, hi - lo, worst);
+                detOk &= worst < 0.03 && hi - lo > 0.2;
+            }
+
+            // Fall time from full, against the RC answer.
+            zt::EnvelopeDetector det; det.prepare (96000.0); det.setDown (down);
+            for (int n = 0; n < 48000; ++n) det.process (0.5f * (float) std::sin (2.0 * zt::kPi * 1000.0 * n / 96000.0));
+            const double from = det.current();
+            const double r = down ? 47.0e3 * 120.0e3 / 167.0e3 : 47.0e3, to = down ? -r * (9.0 / 47.0e3 - 3.6 / 120.0e3) : -9.0;
+            int n = 0; while (det.process (0.0f) > 0.1f && n < 96000) ++n;
+            const double wantMs = 1000.0 * r * 4.7e-6 * std::log ((from - to) / (0.1 - to)), gotMs = n / 96.0;
+            printf ("  %-4s falls from %.2f V to 0.1 V in %.0f ms (want %.0f)\n", down ? "Down" : "Up", from, gotMs, wantMs);
+            detOk &= std::fabs (gotMs / wantMs - 1.0) < 0.05;
+        }
+
+        // Half-wave: a push one way moves it, the other way does nothing.
+        zt::EnvelopeDetector pos, neg; pos.prepare (96000.0); neg.prepare (96000.0);
+        float posV = 0.0f, negV = 0.0f;
+        for (int n = 0; n < 200; ++n) { posV = pos.process (0.1f); negV = neg.process (-0.1f); }
+        printf ("  one-way push: %.2f V, the other way: %.2f V\n", posV, negV);
+        detOk &= posV > 1.0f && std::fabs (negV) < 1.0e-6f;
+        ok &= detOk;
+        printf ("  -> detector: %s\n\n", detOk ? "OK" : "FAIL");
+    }
+
     printf ("== Gain drives loudness and sweep together ==\n");
     {
         auto run = [&] (float knob, float& level)
@@ -147,8 +222,8 @@ int main()
             return eng.lastEnvelope();
         };
         float quietOut = 0.0f, loudOut = 0.0f;
-        const float quietEnv = run (4.0f, quietOut), loudEnv = run (8.0f, loudOut);
-        printf ("  Gain 4: out %.3f, sweep %.3f   Gain 8: out %.3f, sweep %.3f\n", quietOut, quietEnv, loudOut, loudEnv);
+        const float quietEnv = run (4.0f, quietOut), loudEnv = run (6.0f, loudOut);
+        printf ("  Gain 4: out %.3f, sweep %.3f   Gain 6: out %.3f, sweep %.3f\n", quietOut, quietEnv, loudOut, loudEnv);
         const bool bothOk = loudOut > quietOut * 2.0f && loudEnv > quietEnv * 2.0f;
         ok &= bothOk;
         printf ("  -> both rise: %s\n\n", bothOk ? "OK" : "FAIL");
@@ -267,7 +342,7 @@ int main()
         for (int n = 0; n < N; ++n) buf[(size_t) n] = 0.01f * (float) std::sin (2.0 * zt::kPi * fc * n / 96000.0);
         float* ch[1] = { buf.data() };
         eng.process (ch, 1, N);
-        const float want = 162.0f / 4.7f * zt::circuit::preampGain (0.5f);
+        const float want = 162.0f / 4.7f * zt::circuit::preampGain (0.5f) * zt::circuit::kInputVolts / zt::circuit::kOutputVolts;
         float pk = 0.0f;
         for (int n = N / 2; n < N; ++n) pk = std::max (pk, std::fabs (buf[(size_t) n]));
         printf ("  Peak at 10, band-pass at resonance: gain %.2f (want %.2f)\n", pk / 0.01f, want);
@@ -281,7 +356,7 @@ int main()
         auto envForTone = [&] (double freq)
         {
             zt::MuTronEngine eng; eng.prepare (fs, 1);
-            eng.setGain (5.0f); eng.setPeak (5.0f);
+            eng.setGain (0.0f); eng.setPeak (5.0f); eng.setContour (90.0f);
             const int N = 2048; std::vector<float> buf ((size_t) N);
             float maxEnv = 0.0f;
             for (int blk = 0; blk < 16; ++blk)
@@ -299,7 +374,7 @@ int main()
         printf ("  50 Hz env=%.3f   300 Hz env=%.3f  (identical input level)\n", lowEnv, midEnv);
         const bool hpOk = midEnv > lowEnv;
         ok &= hpOk;
-        printf ("  -> lows trigger the sweep less than mids: %s\n\n", hpOk ? "OK" : "FAIL");
+        printf ("  -> with Contour at 90 Hz, lows trigger the sweep less than mids: %s\n\n", hpOk ? "OK" : "FAIL");
     }
 
     printf ("== LFO source sweeps the filter with no playing ==\n");
