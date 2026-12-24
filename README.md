@@ -1,31 +1,34 @@
 # Zoo-Tron III
 
-An envelope filter modelled on the Musitronics **Mu-Tron III**, as an
-AU / VST3 / Standalone plugin built with [JUCE](https://juce.com).
+An envelope filter built from the 1975 schematic of the Musitronics **Mu-Tron III**, as
+an AU / VST3 / Standalone plugin made with [JUCE](https://juce.com).
 
-It models the original's analog signal chain rather than approximating it with a
-generic auto-wah:
+Each stage of the pedal is modelled from its component values, in volts:
 
-- **Input preamp** — the pedal's own Gain stage, from the 1975
-  [schematic](docs/CIRCUIT.md): it drives the filter and the envelope together,
-  and clips where the op-amp would.
-- **Envelope detector** — the pedal's half-wave rectifier and capacitor: a
-  near-instant rise, a straight-line fall, and more sensitivity in Down.
-- **Opto-isolator** — a light source and photocells that set the filter's cutoff.
-  The photocell reacts fast in the light and slows down as it darkens; the source
-  of the Mu-Tron's vocal, rubbery sweep.
-- **State-variable filter** — from the same schematic: the pedal's own Peak range and
-  gain, limited by its op-amps' supply rails, with Low Pass / Band Pass / High Pass taps.
+- **Preamp** — Gain drives the filter and the envelope together, and clips where the
+  op-amp would.
+- **Envelope detector** — a half-wave rectifier and a capacitor: a near-instant rise, a
+  straight-line fall, and more sensitivity in Down.
+- **Opto** — a light source and two photocells that set the filter's cutoff. They
+  react fast in bright light and slow down as it darkens, which gives the sweep its
+  vocal, rubbery close.
+- **Filter** — a state-variable filter with the pedal's own Peak range and gain, limited
+  by its op-amps' supply rails, with Low Pass, Band Pass and High Pass outputs.
+
+The circuit is redrawn and analysed in **[docs/CIRCUIT.md](docs/CIRCUIT.md)**. The
+schematic leaves the opto open, so that part uses typical photocell values and was tuned
+by ear.
 
 <img src="docs/ui.png" width="540" alt="Zoo-Tron III UI">
 
 Prebuilt AU and VST3 builds for macOS, Windows and Linux are attached to each
 [release](https://github.com/anthonycoffey/zoo-tron/releases). They are not
-code-signed — see [Install](#install) for the one extra step macOS needs.
+code-signed — see [Install](#install) for the one extra step macOS needs. Releases up to
+`v0.1.0-rc4` are from before the schematic rebuild and sound different, so
+[build from source](#build) for the design described here.
 
-Design rationale — provenance of the architecture, the two decisions that
-distinguish it from a generic auto-wah, the defaults, and the known
-limitations — is in **[DESIGN-NOTES.md](DESIGN-NOTES.md)**.
+The reasoning behind the design, the defaults and the known limitations are in
+**[DESIGN-NOTES.md](DESIGN-NOTES.md)**.
 
 ## Controls
 
@@ -36,7 +39,7 @@ The pedal's own five:
 | **Gain** | Input preamp: louder, then dirtier, and a deeper sweep, all together |
 | **Peak** | Resonance / Q (quack) |
 | **Mode** | Low Pass / Band Pass / High Pass |
-| **Range** | Low or High frequency sweep band |
+| **Range** | Low (from 181 Hz up to 3.6 kHz) or High (from 402 Hz up to 7.9 kHz) |
 | **Drive** | Up (louder = brighter) or Down (louder = darker), which is also about 9 dB more sensitive |
 
 Extras the pedal didn't have, on their own strip:
@@ -129,44 +132,50 @@ flowchart TD
     G --> H["MuTronEngine::process<br/>in place, per sample"]
     H --> I["2x downsample"]
     I --> J["Per sample: dry/wet mix,<br/>output trim, bypass crossfade"]
-    J --> K["Publish driver, cutoff, Q<br/>to std::atomic"]
+    J --> K["Publish sweep source, cutoff, Q<br/>to std::atomic"]
     K --> L["Push mono output into<br/>the 2048-sample FFT FIFO"]
 ```
 
 ## Inside the engine
 
-The engine splits cleanly in two: a **mono control path** that runs once per
-sample and decides *where* the filter should be, and a **per-channel audio
-path** that actually filters.
+The preamp feeds two paths: a **mono control path** that decides *where* the filter
+should be, and a **per-channel audio path** that does the filtering. Both run once per
+sample. The labels A1 to A6 and C9 are the parts on the [schematic](docs/CIRCUIT.md).
 
 ```mermaid
 flowchart TD
-    subgraph ctrl["Control path — once per sample, mono"]
-        SUM["Sum the preamp outputs, divide by N"] --> RECT["A5 half-wave rectifier<br/>45x in Up, 129x in Down"]
-        RECT --> SENS["C9 capacitor voltage<br/>0 to 6.9 V, scaled to 0..1"]
-        SENS --> SRC{"Source"}
-        LFO["LFO<br/>sine, triangle, square, sample and hold"] --> SRC
+    IN["Input, 0 dBFS = 1 V"] --> PRE["A1 preamp, per channel<br/>Gain: -18 to +31 dB, clips at the rails"]
+
+    subgraph ctrl["Control path — mono"]
+        SUM["Average the channels"] --> RECT["A5 half-wave rectifier<br/>45x in Up, 129x in Down"]
+        RECT --> CAP["C9 envelope<br/>0 to 6.9 V"]
+        CAP --> SRC{"Source"}
+        LFO["LFO<br/>sine, triangle, square, random"] --> SRC
         MAN["Manual position"] --> SRC
-        SRC --> DIR{"Drive<br/>Up or Down"}
-        DIR --> VAC["A6 and the opto<br/>light, then photocell lag"]
-        VAC --> LAW["Cutoff<br/>1/220k + photocell, over C"]
+        SRC --> LAMP["A6 light source<br/>Up brightens, Down dims"]
+        LAMP --> CELL["Photocells<br/>quick to brighten, slow to darken"]
+        CELL --> LAW["Cutoff, set by Range<br/>1/220k + photocell, over C"]
     end
 
-    subgraph audio["Audio path — per sample, per channel"]
-        PRE["A1 preamp: Gain<br/>volts, clips at the op-amp rails"] --> SVF
-        LAW --> SPREAD["Width detune<br/>L gets fc * 1+w, R gets fc * 1-w"]
-        SPREAD --> COEF["computeMuTronCoeffs<br/>g = tan pi fc / fs, k = 1/Q"]
-        COEF --> SVF["A2-A4 filter, in volts<br/>TPT, op-amp rails inside the loop"]
-        SVF --> TAP{"Mode tap"}
-        TAP --> OUTX["Write back in place"]
+    subgraph audio["Audio path — per channel"]
+        SPREAD["Width<br/>left cutoff up, right cutoff down"] --> COEF["Filter coefficients<br/>cutoff and Peak"]
+        COEF --> SVF["A2, A3, A4 filter<br/>op-amp rails inside the loop"]
+        SVF --> TAP{"Mode"}
     end
+
     PRE --> SUM
+    PRE --> SVF
+    LAW --> SPREAD
+    TAP --> OUTX["Output, 1.1 V = 0 dBFS"]
 ```
 
-Two details that matter:
+Three details that matter:
 
-- **The detector always runs**, even in LFO and Manual mode, so the LED and the
-  scope playhead keep tracking your playing whatever is driving the sweep.
+- **Drive (Up/Down) acts in two places**, as on the pedal: it changes the rectifier's
+  gain and it flips the light source. The photocell comes after the flip, so its slow
+  side is the *close* of a sweep in both settings.
+- **The detector always runs**, even in LFO and Manual mode, so switching back to
+  Envelope picks up mid-note. The envelope light shows whichever source is selected.
 - **Coefficients are computed once per sample and shared** across channels
   unless Width is engaged — `tan()` is the expensive part, so it's hoisted out
   of the channel loop whenever the two channels agree.
@@ -185,10 +194,10 @@ sequenceDiagram
     participant UI as UI thread, 60 Hz timer
 
     AT->>AT: filter one block
-    AT->>SH: store driver, cutoff, Q as atomics
+    AT->>SH: store sweep source, cutoff, Q as atomics
     AT->>SH: append mono output to fftFifo
     Note over AT,SH: at 2048 samples, if fftReady is false,<br/>copy fftFifo into fftLatest and set fftReady
-    UI->>SH: load driver, cutoff, Q
+    UI->>SH: load sweep source, cutoff, Q
     UI->>UI: redraw LED, response curve, playhead
     UI->>SH: fftReady.exchange false
     alt a fresh block was waiting
@@ -200,18 +209,30 @@ sequenceDiagram
 
 ---
 
-The arithmetic behind each stage — preamp, detector, opto, cutoff, the
-state-variable filter, op-amp clipping and the output stage — is in **[docs/DSP.md](docs/DSP.md)**.
+The arithmetic behind each stage, with charts, is in **[docs/DSP.md](docs/DSP.md)**.
 
 ## Parameter map
 
-| Knob | Symbol | Maps to | Law |
+The circuit's five controls. $T(t)$ is the pots' audio taper, 15% at half rotation:
+
+| Control | Part | Sets | Law |
 |---|---|---|---|
-| Gain | $A$ | preamp gain | $120\text{k}/(3.3\text{k} + R_G)$, $R_G$ = 1M to 0, reverse-log taper |
-| Peak | $Q$ | SVF damping $k = 1/Q$ | $(4.7\text{k} + R_P)/9.4\text{k}$, $R_P$ = 12k to 162k, log taper |
-| Range | $C$ | filter capacitors | 4000 pF or 1800 pF: up from 181 Hz or 402 Hz |
-| Width | $w$ | L/R cutoff detune | $0.25 \times \text{Width}/100$ |
-| Rate | — | LFO increment, or Manual position | $0.05$–20 Hz, skewed |
+| Gain | 1M pot | preamp gain $A$ | $120\text{k}/(3.3\text{k} + R_G)$, with $R_G = 1\text{M}\cdot T(1 - G/10)$ |
+| Peak | 150k pot | resonance $Q$ | $(4.7\text{k} + R_P)/9.4\text{k}$, with $R_P = 12\text{k} + 150\text{k}\cdot T(P/10)$ |
+| Mode | switch | filter output | A4 (low), A3 (band) or A2 (high) |
+| Range | switch | integrator capacitors | 4000 pF (Low) or 1800 pF (High) |
+| Drive | switch | rectifier gain, and which way the light moves | 45× and $v$ in Up, 129× and $7.2 - v$ in Down |
+
+The extras:
+
+| Control | Sets | Law |
+|---|---|---|
+| Source | what drives the light source | envelope, LFO or Manual |
+| Rate | LFO frequency, or Manual position | 0.05–20 Hz, skewed; Manual uses the knob's own position |
+| Shape, Sync | LFO waveform and tempo lock | nearest of 11 divisions, from 4 beats to 1/32 |
+| Width | left and right cutoff | $f_c\,(1 \pm 0.25 \times \text{Width}/100)$ |
+| Output | level | −24 to +24 dB |
+| Mix | dry/wet blend | 0–100% |
 
 ---
 
@@ -219,10 +240,8 @@ state-variable filter, op-amp clipping and the output stage — is in **[docs/DS
 
 A real-time **filter scope** draws the response curve with a playhead that
 sweeps along with the envelope as you play, plus a 2048-point FFT of the output
-underneath it. **12 factory presets** (Bootsy, Garcia, Cosmic Slop, Higher
-Ground, …) plus **user presets** saved to disk — click the readout to browse the
-full list or save the current tone, or use ◀ ▶ to step through the factory
-patches. A factory preset shows `*` the moment any value drifts from its
+underneath it. **12 factory presets** (Garcia, Bootsy, Higher Ground,
+Cosmic Slop, …) use only the pedal's five controls and an Output trim, and there are **user presets** saved to disk. Click the readout to browse the full list or save the current tone, or use ◀ ▶ to step through the factory patches. A factory preset shows `*` the moment any value drifts from its
 snapshot.
 
 ## Install
@@ -272,10 +291,18 @@ cmake --build build -j
 Artifacts land in `build/ZooTron_artefacts/`. With `COPY_PLUGIN_AFTER_BUILD`,
 the AU and VST3 are also installed to your user plugin folders.
 
-## Validate (macOS)
+## Validate
+
+The Audio Unit, on macOS:
 
 ```sh
-auval -v aufx Zt3a Ynme      # Audio Unit validation
+auval -v aufx Zt3a Ynme
+```
+
+The VST3, with [pluginval](https://github.com/Tracktion/pluginval):
+
+```sh
+pluginval --strictness-level 8 --validate "path/to/Zoo-Tron III.vst3"
 ```
 
 ## Tests
@@ -314,7 +341,7 @@ Twelve checks run, each printing `OK` or `FAIL`:
 | Check | Asserts |
 |---|---|
 | Filter frequency response | LP passes lows and cuts 8 kHz, HP the reverse, BP peaks at $f_c$ |
-| Opto | silence rests at 402 and 181 Hz, Down rests open, and the photocell reaches 100k in 35 ms |
+| Opto | silence rests at 402 and 181 Hz in Up, Down rests open, and the photocell reaches 100k in 35 ms |
 | Full-engine sweep | a louder burst opens the filter further, and the output stays finite |
 | Preamp | gain at both ends of the knob, the low cut and the rail limit match the schematic |
 | Envelope detector | C9's voltage matches a fine-step simulation of the circuit, and falls in the right time |
@@ -328,15 +355,15 @@ Twelve checks run, each printing `OK` or `FAIL`:
 
 The whole run exits nonzero if any check fails, and
 [`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs it on macOS,
-Linux and Windows for every pull request. The
-preamp, detector and filter checks matter most: they tie the engine to the
+Linux and Windows for every pull request that touches more than documentation. The
+preamp, detector, opto and filter checks matter most: they tie the engine to the
 [schematic](docs/CIRCUIT.md).
 
 ## Source map
 
 | File | Role |
 |---|---|
-| [`Source/dsp/MuTronEngine.h`](Source/dsp/MuTronEngine.h) | control path, cutoff law, per-channel audio path |
+| [`Source/dsp/MuTronEngine.h`](Source/dsp/MuTronEngine.h) | connects the stages: control path and per-channel audio path |
 | [`Source/dsp/Preamp.h`](Source/dsp/Preamp.h) | the Gain stage: A1 of the schematic |
 | [`Source/dsp/OpAmp.h`](Source/dsp/OpAmp.h) | volts at full scale, op-amp rails and pot taper, shared by the circuit stages |
 | [`Source/dsp/MuTronFilter.h`](Source/dsp/MuTronFilter.h) | the audio filter: A2–A4 of the schematic, with op-amp clipping |
@@ -353,8 +380,8 @@ preamp, detector and filter checks matter most: they tie the engine to the
 | [`.github/workflows/tests.yml`](.github/workflows/tests.yml) | runs that suite on arm64 and Intel macOS, Linux and Windows, and checks the universal build |
 | [`.github/workflows/release.yml`](.github/workflows/release.yml) | builds each platform on a published release and attaches whatever built |
 | [`tools/verify-universal.sh`](tools/verify-universal.sh) | fails the build unless the macOS bundles carry both `arm64` and `x86_64` slices |
-| [`docs/DSP.md`](docs/DSP.md) | the filter math: every equation the engine implements |
-| [`docs/CIRCUIT.md`](docs/CIRCUIT.md) | the 1975 Mu-Tron III circuit, redrawn and analysed, and the plan for rebuilding the engine from it |
+| [`docs/DSP.md`](docs/DSP.md) | every equation the engine implements, stage by stage |
+| [`docs/CIRCUIT.md`](docs/CIRCUIT.md) | the 1975 Mu-Tron III circuit, redrawn and analysed, and how the engine was rebuilt from it |
 
 ## License
 
