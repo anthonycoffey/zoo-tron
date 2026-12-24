@@ -1,7 +1,7 @@
 # The Mu-Tron III circuit
 
 The specification for turning Zoo-Tron from a behavioural clone into a
-schematic-based one. **So far only the filter (A2–A4) is built from it**: the
+schematic-based one. **So far the preamp (A1) and the filter (A2–A4) are built from it**: the
 engine as it stands is described in [DSP.md](DSP.md), and the remaining steps are
 in the [Migration plan](#migration-plan).
 
@@ -107,6 +107,7 @@ needed, and each step below can be a separate pull request.
 | Processor, oversampling, preset storage, CI, `render` / `analyze` | Keep |
 | `MuTronEngine` | Keep the shell, replace the stages inside it |
 | TPT state-variable filter | Done: linear core kept, clipping replaced |
+| Gain | Done: now the A1 preamp instead of a detector sensitivity |
 | `EnvelopeFollower` | Replace with the A5 / C9 model |
 | `Vactrol` | Keep the asymmetric lag, feed it current, output resistance |
 | Drive, Contour, Attack, Release | Remove: the circuit fixes what they adjusted |
@@ -118,9 +119,9 @@ needed, and each step below can be a separate pull request.
    drained resonance: at Q = 17.7, 800 Hz and an input of 0.1, gain at resonance was
    4.2 at a 96 kHz engine rate and 3.4 at 192 kHz, against 17.7 for the linear
    filter. Small-signal gain now matches theory at every sample rate.
-2. **Gain stage.** Put A1 in the audio path, with rail clipping, using the
-   filter's 4.36 V full-scale reference. *Done when* gain matches the equation and
-   Gain drives both the filter and the detector.
+2. **Gain stage (done).** A1 is in the audio path, with rail clipping, and feeds
+   both the filter and the detector. Gain matches the equation at both ends.
+   The detector still scales A1's output by a placeholder, which step 3 replaces.
 3. **Envelope.** Model A5 and C9, including ripple and the two Drive settings.
    *Done when* charge and discharge times match the circuit.
 4. **Opto.** Model A6 and the photocells, and compute cutoff from resistance.
