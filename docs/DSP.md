@@ -26,20 +26,20 @@ what each knob sets is in the [Parameter map](../README.md#parameter-map).
 - The Gain and Peak pots are audio taper, with 15% of their resistance at half
   rotation. With $t$ from 0 to 1:
 
-$$
+```math
 T(t) = \frac{b^{\,t} - 1}{b - 1}, \qquad b = 32.1
-$$
+```
 
 ## 1. Preamp — Gain
 
 A1 feeds both the filter and the detector, so Gain sets loudness, distortion and
 sweep depth together. The knob $G \in [0,10]$ turns a reverse-log 1M pot:
 
-$$
+```math
 R_G = 1\text{M}\cdot T\!\left(1 - \frac{G}{10}\right),
 \qquad
 A = \frac{120\text{k}}{3.3\text{k} + R_G} \in [0.12,\;36.4]
-$$
+```
 
 ```mermaid
 xychart-beta
@@ -56,12 +56,12 @@ Unity is near $G = 5.6$. The input capacitor C1 adds a high-pass that reaches ab
 **Clipping.** The output follows a curve $\sigma$, which is straight up to 6.5 V
 and then rounds off into the 7.5 V rail:
 
-$$
+```math
 \sigma(x) = \begin{cases}
 x & |x| \le 6.5 \\
 \mathrm{sgn}(x)\,\bigl(6.5 + \tanh(|x| - 6.5)\bigr) & |x| > 6.5
 \end{cases}
-$$
+```
 
 Applied sample by sample, that would alias badly at high Gain. The code uses
 **first-order antiderivative anti-aliasing** instead (Parker, Zavalishin & Le Bivic,
@@ -70,16 +70,16 @@ Convolution*](https://dafx.de/paper-archive/details/vem_XXF5qBbfiWOH2RVVAA),
 DAFx-16). The output is the average of $\sigma$ between consecutive samples, taken
 from its integral $F$:
 
-$$
+```math
 y[n] = \frac{F(x[n]) - F(x[n-1])}{x[n] - x[n-1]}
-$$
+```
 
-$$
+```math
 F(x) = \begin{cases}
 \tfrac{1}{2}x^2 & |x| \le 6.5 \\
 \tfrac{1}{2}\,6.5^2 + 6.5\,u + \log\cosh u, \quad u = |x| - 6.5 & |x| > 6.5
 \end{cases}
-$$
+```
 
 When two samples are nearly equal the fraction becomes $0/0$, so the code uses
 $\sigma$ at their midpoint. It also works in double precision, because $F$ gets large
@@ -91,10 +91,10 @@ A5 and C9 turn the preamp's output into the envelope. The channels are averaged 
 mono, and C8 removes DC, with a corner at 3.3 Hz in Up and 9.3 Hz in Down. A5 then
 **half-wave** rectifies, so only one side of the waveform counts:
 
-$$
+```math
 r = \mathrm{clamp}(K\,x,\;0,\;6.9\text{ V}), \qquad
 K = \begin{cases} 45 & \text{Up} \\ 129 & \text{Down} \end{cases}
-$$
+```
 
 The 6.9 V ceiling is A5's rail less a diode drop. Down is 9 dB more sensitive because
 the Drive switch adds a second input resistor.
@@ -103,11 +103,11 @@ $r$ charges C9 through 330 Ω but can't discharge it. Only R18 does that, pullin
 towards −9 V. In Down, R21 also pulls towards 3.6 V. With $v$ as the voltage on C9,
 which never goes below 0:
 
-$$
+```math
 C_9 \frac{dv}{dt} = \frac{\max(r - v,\;0)}{330}
 - \frac{v + 9}{47\text{k}}
 - \underbrace{\frac{v - 3.6}{120\text{k}}}_{\text{Down only}}
-$$
+```
 
 | | Up | Down |
 |---|---|---|
@@ -122,9 +122,9 @@ also sags between the peaks of a low note, and that ripple reaches the filter.
 Each branch is linear, so the code steps it exactly. $v_\infty$ and $\tau$ depend only
 on the branch, with $v_\infty$ following $r$ while charging:
 
-$$
+```math
 v \leftarrow v_\infty + (v - v_\infty)\,e^{-\Delta t/\tau}
-$$
+```
 
 ```mermaid
 flowchart TB
@@ -146,12 +146,12 @@ A6 drives a light source, and two photocells facing it set the filter's cutoff.
 
 **The light.** A6 holds a voltage $V$ across R23, which sets the current $I$:
 
-$$
+```math
 V = \begin{cases} v & \text{Up} \\ 7.2 - v & \text{Down} \end{cases}
 \quad\text{limited to } [0,\;5.8]\text{ V},
 \qquad
 I = \frac{V}{R_{23}}, \quad R_{23} = 1.8\text{k}
-$$
+```
 
 So Up rests dark and Down rests fully lit. The 5.8 V limit is A6's rail less the light
 source's own drop, and it puts the most current at 3.2 mA.
@@ -159,24 +159,24 @@ source's own drop, and it puts the most current at 3.2 mA.
 **The photocell, given time.** Its conductance $G$ settles at a power of the current,
 30k at 1 mA and less resistance with more light:
 
-$$
+```math
 G_\infty = \frac{I^{\,0.8}}{30\text{k}}, \qquad I \text{ in mA}
-$$
+```
 
 **The photocell's lag.** Light frees carriers at a steady rate, and they recombine in
 proportion to the square of how many there are:
 
-$$
+```math
 \frac{dG}{dt} = k\,\bigl(G_\infty^2 - G^2\bigr), \qquad k = 2.7\ \text{M}\Omega/\text{s}
-$$
+```
 
 It reacts within a few milliseconds in bright light, and **ever more slowly as it
 darkens**. With the light off, the resistance $1/G$ climbs at a steady 2.7 MΩ per second:
 about 35 ms to 100k, and nearly 40 ms more to 200k. The code steps it as
 
-$$
+```math
 G \leftarrow \frac{G + k\,\Delta t\,G_\infty^2}{1 + k\,\Delta t\,G}
-$$
+```
 
 which is stable at any rate and settles exactly on $G_\infty$.
 
@@ -198,9 +198,9 @@ coming up instead, so the photocell keeps pace and there is no tail.
 **LFO and Manual** take the envelope's place at the light source. With $s$ as their
 position from 0 to 1, or $1 - s$ in Down:
 
-$$
+```math
 V = 5.8\,s^2
-$$
+```
 
 The square spreads the sweep more evenly over their travel. They go through the
 photocell too, so a square-wave LFO still gets the lag. The LFO shapes, for a phase
@@ -222,9 +222,9 @@ four are at the top of [`Opto.h`](../Source/dsp/Opto.h).
 Each photocell sits across a 220k resistor in one of the filter's two integrators, and
 the Range switch changes their capacitors:
 
-$$
+```math
 f_c = \frac{1}{2\pi C}\left(\frac{1}{220\text{k}} + G\right)
-$$
+```
 
 | Range | $C$ | Dark | Fully lit |
 |---|---|---|---|
@@ -251,10 +251,10 @@ the envelope stops at 6.9 V, short of the 7.2 V that would put the light out.
 **Width** is not part of the circuit. It moves the two channels' cutoffs apart by up to
 25%:
 
-$$
+```math
 f_c^{\,L} = f_c\,(1+w), \qquad f_c^{\,R} = f_c\,(1-w), \qquad
 w = 0.25\cdot\frac{\text{Width}}{100}
-$$
+```
 
 Equal percentages are not equal intervals: at full Width the left channel is **3.9
 semitones** up and the right **5.0** down, about **8.8 semitones apart**.
@@ -267,11 +267,11 @@ state-variable filter, with high-, band- and low-pass outputs that Mode picks fr
 **Peak.** The knob $P \in [0,10]$ turns a 150k log pot in series with R9, and
 $R_5 = 4.7\text{k}$:
 
-$$
+```math
 R_P = 12\text{k} + 150\text{k}\cdot T\!\left(\frac{P}{10}\right),
 \qquad
 Q = \frac{R_5 + R_P}{2R_5} \in [1.78,\;17.7]
-$$
+```
 
 ```mermaid
 xychart-beta
@@ -283,26 +283,26 @@ xychart-beta
 
 **Response.** With $k = 1/Q$ and the frequency scaled so that cutoff is at 1:
 
-$$
+```math
 H_{LP}(s)=\frac{2-k}{s^2+ks+1},\qquad
 H_{BP}(s)=\frac{(2-k)\,s}{s^2+ks+1},\qquad
 H_{HP}(s)=\frac{(2-k)\,s^2}{s^2+ks+1}
-$$
+```
 
 The $2 - k$ is A2's own gain, which depends on Peak. It makes the low- and high-pass
 passband gain 1.44 to 1.94, and the band-pass gain at resonance
-$(2-k)\,Q = 2Q - 1$, from 2.55 to 34.5.
+$`(2-k)\,Q = 2Q - 1`$, from 2.55 to 34.5.
 
 **Discrete form.** The code uses trapezoidal (topology-preserving) integrators, after
 Zavalishin's *The Art of VA Filter Design* and Andrew Simper's Cytomic papers. With
 input $x$ and integrator states $s_1, s_2$:
 
-$$
+```math
 g=\tan\!\left(\frac{\pi f_c}{f_s}\right),\qquad
 d=\frac{1}{1+g(g+k)}
-$$
+```
 
-$$
+```math
 \begin{aligned}
 h &= d\,\bigl((2-k)\,x - (k+g)\,s_1 - s_2\bigr) &&\text{(high-pass)}\\
 b &= s_1 + g\,h &&\text{(band-pass)}\\
@@ -310,9 +310,9 @@ l &= s_2 + g\,b &&\text{(low-pass)}\\
 s_1 &\leftarrow b + g\,h\\
 s_2 &\leftarrow l + g\,b
 \end{aligned}
-$$
+```
 
-$f_c$ is held within $[20\,\text{Hz},\;0.49 f_s]$, so a sweep can never pass Nyquist.
+$f_c$ is held within $`[20\,\text{Hz},\;0.49 f_s]`$, so a sweep can never pass Nyquist.
 
 One sample, unrolled. The two "next" boxes at the bottom become the two states at the
 top on the following sample:
@@ -352,11 +352,11 @@ at Q = 17.7.
 Once an op-amp would pass its limit, the same loop is solved with the limits inside it.
 $\sigma$ is the curve from the [preamp](#1-preamp--gain), and the clamps are at ±7.5 V:
 
-$$
+```math
 h = \sigma\bigl((2-k)\,x - k\,b - l\bigr), \qquad
 b = \mathrm{clamp}(s_1 + g\,h), \qquad
 l = \mathrm{clamp}(s_2 + g\,b)
-$$
+```
 
 - **The integrators clamp hard.** An integrator holds its charge until its output
   hits the rail, then stops. A curve such as `tanh` here would leak charge on
@@ -376,9 +376,9 @@ never pass the rails.
 
 Back at the host rate, per sample:
 
-$$
+```math
 y = \Bigl[(1-m)\,x_{\text{dry}} + m\,x_{\text{wet}}\Bigr]\,a\,(1-c) + x_{\text{dry}}\,c
-$$
+```
 
 where $m$ is Mix, $a$ is Output as a linear gain, and $c$ is the bypass crossfade (0
 engaged, 1 bypassed). Each one ramps over 15–20 ms, so moving them never clicks.

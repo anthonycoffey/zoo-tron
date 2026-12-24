@@ -42,13 +42,17 @@ plus the Peak pot (12 to 162 kΩ).
 
 **Gain (A1)** is in the audio path, ahead of both the filter and the detector:
 
-$$|A| = \frac{120\text{k}}{3.3\text{k} + R_G} \quad\text{from } 0.12\ (-18\text{ dB}) \text{ to } 36.4\ (+31\text{ dB})$$
+```math
+|A| = \frac{120\text{k}}{3.3\text{k} + R_G} \quad\text{from } 0.12\ (-18\text{ dB}) \text{ to } 36.4\ (+31\text{ dB})
+```
 
 **Peak (A2)** sets the damping, and slightly changes the passband gain:
 
-$$Q = \frac{4.7\text{k} + R_P}{2 \cdot 4.7\text{k}}, \qquad
+```math
+Q = \frac{4.7\text{k} + R_P}{2 \cdot 4.7\text{k}}, \qquad
 A_{\text{pass}} = \frac{2R_P}{4.7\text{k} + R_P}, \qquad
-A_{\text{BP peak}} = \frac{R_P}{4.7\text{k}}$$
+A_{\text{BP peak}} = \frac{R_P}{4.7\text{k}}
+```
 
 | Peak | $Q$ | LP / HP passband gain | BP gain at resonance |
 |---|---|---|---|
@@ -57,7 +61,9 @@ A_{\text{BP peak}} = \frac{R_P}{4.7\text{k}}$$
 
 **Cutoff (A3, A4)** follows the photocell resistance, not an exponential law:
 
-$$f_c = \frac{1}{2\pi C}\left(\frac{1}{220\text{k}} + \frac{1}{R_{\text{LDR}}}\right)$$
+```math
+f_c = \frac{1}{2\pi C}\left(\frac{1}{220\text{k}} + \frac{1}{R_{\text{LDR}}}\right)
+```
 
 | Range | $C$ | Floor, photocell dark |
 |---|---|---|
@@ -78,7 +84,9 @@ full.
 
 **Opto driver (A6)** sets the light-source current through R23:
 
-$$I = \begin{cases} V_{C9} / R_{23} & \text{Up} \\ (7.2\text{ V} - V_{C9}) / R_{23} & \text{Down} \end{cases}$$
+```math
+I = \begin{cases} V_{C9} / R_{23} & \text{Up} \\ (7.2\text{ V} - V_{C9}) / R_{23} & \text{Down} \end{cases}
+```
 
 Up rests dark, at the range floor. Down rests fully lit, limited by A6's output
 swing, and closes as you play.

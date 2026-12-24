@@ -230,7 +230,7 @@ The extras:
 | Source | what drives the light source | envelope, LFO or Manual |
 | Rate | LFO frequency, or Manual position | 0.05–20 Hz, skewed; Manual uses the knob's own position |
 | Shape, Sync | LFO waveform and tempo lock | nearest of 11 divisions, from 4 beats to 1/32 |
-| Width | left and right cutoff | $f_c\,(1 \pm 0.25 \times \text{Width}/100)$ |
+| Width | left and right cutoff | $`f_c\,(1 \pm 0.25 \times \text{Width}/100)`$ |
 | Output | level | −24 to +24 dB |
 | Mix | dry/wet blend | 0–100% |
 
