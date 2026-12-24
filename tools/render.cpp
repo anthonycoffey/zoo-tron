@@ -19,7 +19,7 @@ static void pluck (std::vector<float>& buf, int start, double freq, float amp, d
     const int N = std::max (2, (int) std::lround (FS / freq));
     std::vector<float> dl ((size_t) N);
     static uint32_t seed = 22222;
-    for (int i = 0; i < N; ++i) { seed = seed * 1664525u + 1013904223u; dl[i] = ((seed >> 9) / 8388608.0f - 1.0f) * amp; }
+    for (int i = 0; i < N; ++i) { seed = seed * 1664525u + 1013904223u; dl[i] = ((seed >> 9) / 4194304.0f - 1.0f) * amp; }
     const int len = (int) (seconds * FS);
     const float decay = 0.996f;
     for (int i = 0; i < len; ++i)
@@ -80,7 +80,7 @@ int main (int argc, char** argv)
     else in = synthRiff();
 
     zt::MuTronEngine eng; eng.prepare (FS, 1);
-    eng.setSensitivity (gain); eng.setPeak (peak);
+    eng.setGain (gain); eng.setPeak (peak);
     eng.setRange (range); eng.setMode (mode); eng.setDirection (dir);
 
     const float g  = std::pow (10.0f, outDb / 20.0f);

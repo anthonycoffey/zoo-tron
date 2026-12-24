@@ -1,5 +1,6 @@
 #pragma once
 
+#include "OpAmp.h"
 #include "StateVariableFilter.h"
 
 #include <cmath>
@@ -21,22 +22,6 @@ namespace circuit
     inline constexpr float kR5      = 4.7e3f;   // A1 output -> A2 +
     inline constexpr float kR9      = 12.0e3f;  // in series with the Peak pot
     inline constexpr float kPeakPot = 150.0e3f;
-
-    // How far a 4558 swings on +/-9 V, and where A2 starts to bend. Typical
-    // figures, not measured on a pedal.
-    inline constexpr float kRail = 7.5f;
-    inline constexpr float kKnee = 6.5f;
-
-    // Volts at 0 dBFS. The schematic can't supply this one: it is a choice.
-    // +12 dBu is a common full-scale level for instrument inputs.
-    inline constexpr float kVoltsPerFullScale = 4.36f;
-
-    // Audio-taper pot: 15% of its resistance at half rotation.
-    inline float logTaper (float t) noexcept
-    {
-        constexpr float base = 32.11f; // (1 / 0.15 - 1)^2
-        return (std::pow (base, std::clamp (t, 0.0f, 1.0f)) - 1.0f) / (base - 1.0f);
-    }
 
     inline float peakResistance (float knob0to1) noexcept
     {
@@ -105,18 +90,7 @@ private:
         return std::clamp (v, -circuit::kRail, circuit::kRail);
     }
 
-    // A2 has no memory, so it can have a rounded knee.
-    static inline float summerOut (float v, float& slope) noexcept
-    {
-        constexpr float room = circuit::kRail - circuit::kKnee;
-        const float a = std::fabs (v);
-        if (a <= circuit::kKnee) { slope = 1.0f; return v; }
-        const float t = std::tanh ((a - circuit::kKnee) / room);
-        slope = 1.0f - t * t;
-        return std::copysign (circuit::kKnee + room * t, v);
-    }
-
-    /*  Finds hp where hp = summerOut (in - k bp (hp) - lp (hp)). The mismatch only
+    /*  Finds hp where hp = softRail (in - k bp (hp) - lp (hp)). The mismatch only
         ever rises with hp, so there is exactly one answer and it lies between the
         rails: Newton, falling back to bisection, cannot miss it. */
     inline float solveClipped (const MuTronFilterCoeffs& c, float in, float guess) const noexcept
@@ -132,7 +106,7 @@ private:
             const float lp    = clampToRail (lpRaw);
 
             float slope = 1.0f;
-            const float mismatch = hp - summerOut (in - c.k * bp - lp, slope);
+            const float mismatch = hp - circuit::softRail (in - c.k * bp - lp, slope);
             if (mismatch > 0.0f) hi = hp; else lo = hp;
 
             const float dbp = (std::fabs (bpRaw) < circuit::kRail) ? c.g : 0.0f;

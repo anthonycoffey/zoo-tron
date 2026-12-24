@@ -1,6 +1,7 @@
 #pragma once
 
 #include "StateVariableFilter.h"
+#include "Preamp.h"
 #include "MuTronFilter.h"
 #include "EnvelopeFollower.h"
 #include "Vactrol.h"
@@ -43,11 +44,13 @@ inline float adaaTanh (float x, float& x1) noexcept
 
 /*  The full Mu-Tron III control chain:
 
-        input -> [detector HPF] -> rectify/envelope -> [Gain]
+        input -> A1 preamp [Gain] ─┬─> A2-A4 filter -> [Drive] -> out
+                                   └─> detector (below) sets the cutoff
+
+        [detector HPF] -> rectify/envelope
               -> vactrol[Attack/Release] ─┐
                           LFO ────────────┤ Source -> cutoff law (+stereo spread)
                           Manual ─────────┘
-              -> A2-A4 filter -> [Drive] -> out
 
     The sweep "driver" (0..1) is whichever Source is selected. Width detunes the
     per-channel cutoff so the filter image widens / moves across the stereo field. */
@@ -66,6 +69,9 @@ public:
         detHPCoeffs = computeSVFCoeffs (90.0, 0.707, fs);
 
         states.assign ((size_t) std::max (1, numChannels), MuTronFilterState{});
+        preamps.assign (states.size(), PreampState{});
+        gainGlide = (float) std::exp (-1.0 / (0.01 * fs));
+        setGain (gainKnob);
         updateRange();
         updateVactrol();
         reset();
@@ -78,14 +84,16 @@ public:
         lfo.reset();
         detHP.reset();
         for (auto& s : states) s.reset();
+        for (auto& p : preamps) p.reset();
         driveX1[0] = driveX1[1] = 0.0f;
+        snapGain = true;
     }
 
     // ---- per-block parameter setters ----------------------------------------
-    void setSensitivity (float gainKnob0to10) noexcept
+    void setGain (float gainKnob0to10) noexcept
     {
-        const float t = std::clamp (gainKnob0to10 / 10.0f, 0.0f, 1.0f);
-        sensitivity = 0.25f + std::pow (t, 1.4f) * 9.0f;
+        gainKnob = gainKnob0to10;
+        preamp   = computePreampCoeffs (gainKnob * 0.1f, fs);
     }
 
     void setPeak (float peakKnob0to10) noexcept
@@ -123,15 +131,28 @@ public:
         constexpr float volts = circuit::kVoltsPerFullScale;
         const bool  perCh  = (chans == 2 && spread > 1.0e-4f);
 
+        if (chans < 1) return;
+
+        // Gain is audible, so glide to new settings instead of stepping per block.
+        PreampCoeffs pc = preamp;
+        if (snapGain) { gainNow = preamp.gain; snapGain = false; }
+
         for (int n = 0; n < numSamples; ++n)
         {
-            // Envelope detection always runs (so the LED tracks in every mode).
+            gainNow = preamp.gain + gainGlide * (gainNow - preamp.gain);
+            pc.gain = gainNow;
+
+            // A1 feeds the filter and the detector. Detection always runs (so the
+            // LED tracks in every mode).
             float mono = 0.0f;
-            for (int ch = 0; ch < numCh; ++ch)
+            for (int ch = 0; ch < chans; ++ch)
+            {
+                data[ch][n] = preamps[(size_t) ch].process (pc, data[ch][n] * volts);
                 mono += data[ch][n];
-            mono /= (float) numCh;
+            }
+            mono /= (float) chans;
             const float detector = detHP.process (detHPCoeffs, mono).hp;
-            const float v = vactrol.process (std::clamp (env.process (detector) * sensitivity, 0.0f, 1.0f));
+            const float v = vactrol.process (std::clamp (env.process (detector) * kEnvPerVolt, 0.0f, 1.0f));
 
             const float lfoVal = lfo.process();
             const float driver = (source == Source::Envelope) ? v
@@ -153,7 +174,7 @@ public:
                     ? computeMuTronCoeffs (fcBase * (ch == 0 ? (1.0f + spread) : (1.0f - spread)), q, fs)
                     : cShared;
 
-                const SVFOutputs o = states[(size_t) ch].process (c, data[ch][n] * volts);
+                const SVFOutputs o = states[(size_t) ch].process (c, data[ch][n]);
                 const float tap = (mode == Mode::LowPass)  ? o.lp
                           : (mode == Mode::BandPass) ? o.bp
                                                      : o.hp;
@@ -183,10 +204,19 @@ private:
     Lfo                   lfo;
     SVFState              detHP;
     SVFCoeffs             detHPCoeffs;
+    std::vector<PreampState> preamps;
     std::vector<MuTronFilterState> states;
     float                 driveX1[2] = { 0.0f, 0.0f };
 
-    float     sensitivity = 4.0f;
+    // Envelope per volt out of A1. Placeholder until the detector is modelled from
+    // the schematic: it keeps the sweep about where it was at the default Gain.
+    static constexpr float kEnvPerVolt = 0.95f;
+
+    PreampCoeffs preamp;
+    float     gainKnob    = 5.5f;
+    float     gainNow     = 1.0f;
+    float     gainGlide   = 0.0f;
+    bool      snapGain    = true;
     float     q           = 2.0f;
     float     attackMs    = 8.0f;
     float     releaseMs   = 180.0f;

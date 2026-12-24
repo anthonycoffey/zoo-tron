@@ -7,8 +7,8 @@ map. This document covers the reasoning behind them.
 
 Zoo-Tron III is mostly a **behavioral model, not a circuit model.** It reproduces what
 the Mu-Tron III does, by construction, rather than simulating what it is made
-of. The exception is the filter, which is now built from the 1975 schematic; the
-rest is following, in the order set out in
+of. The exceptions are the input preamp and the filter, which are built from the
+1975 schematic; the rest is following, in the order set out in
 [docs/CIRCUIT.md](docs/CIRCUIT.md#migration-plan). No constant was measured
 against hardware.
 
@@ -48,8 +48,9 @@ feel right:
 - 80 Hz / 180 Hz sweep floors
 - 4.00 / 4.25 octave sweep spans
 - 0.5x / 2x vactrol release spread
-- the `0.25 + 9t^1.4` sensitivity curve
-- the filter's ±7.5 V rails, the Peak pot's 15% taper, and 4.36 V at 0 dBFS:
+- 0.95 of envelope per volt out of the preamp, a stand-in until the detector is
+  built from the schematic
+- the ±7.5 V op-amp rails, the 15% taper of the Gain and Peak pots, and 4.36 V at 0 dBFS:
   typical values, because the schematic doesn't give them
 
 None were matched against a hardware unit. See

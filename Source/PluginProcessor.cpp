@@ -170,7 +170,7 @@ void ZooTronAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         buffer.clear (ch, 0, numSamples);
 
     // Push current parameter values into the engine.
-    engine.setSensitivity (pGain->load());
+    engine.setGain (pGain->load());
     engine.setPeak (pPeak->load());
     engine.setRange (pRange->load() < 0.5f ? zt::Range::Low : zt::Range::High);
     engine.setMode (static_cast<zt::Mode> ((int) pMode->load()));

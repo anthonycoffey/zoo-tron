@@ -8,9 +8,27 @@ The signal path these stages sit inside is documented under
 [Architecture](../README.md#architecture); the knob-to-symbol mapping is in
 [Parameter map](../README.md#parameter-map).
 
+## The preamp — Gain
+
+[`Preamp.h`](../Source/dsp/Preamp.h) is A1 of the
+[schematic](CIRCUIT.md). It works in volts, with 0 dBFS standing for 4.36 V
+(+12 dBu), and its output feeds both the filter and the detector. The Gain knob
+$G \in [0,10]$ turns a reverse-log 1M pot:
+
+$$
+R_G = 1\text{M}\cdot\frac{b^{\,1 - G/10} - 1}{b - 1},\quad b = 32.1,
+\qquad
+A = \frac{120\text{k}}{3.3\text{k} + R_G} \in [0.12,\;36.4]
+$$
+
+That is −18 to +31 dB, with unity near $G = 5.6$. The input capacitor adds a
+high-pass that never rises above 10 Hz. The output rounds off from 6.5 V and
+stops at 7.5 V. That clipping uses the same antiderivative anti-aliasing as
+[the drive stage](#5-adaa-drive). Changes to Gain glide over about 10 ms.
+
 ## 1. Detector — turning audio into a control voltage
 
-The input is summed to mono, passed through the **high-pass tap of a 0.707-Q
+The preamp outputs are summed to mono, passed through the **high-pass tap of a 0.707-Q
 SVF** at the Contour frequency (30–200 Hz, default 90 Hz), then full-wave
 rectified and smoothed by a one-pole whose coefficient switches on whether the
 envelope is rising or falling:
@@ -34,21 +52,22 @@ the Attack and Release knobs actually control. Throughout this section the time
 constants enter the exponent in **seconds**, so the millisecond figures above are
 converted first.
 
-Sensitivity is a shaped curve off the Gain knob $G \in [0,10]$, and the result
-is clamped to a normalized 0–1 "light level":
+The result is scaled and clamped to a normalized 0–1 "light level". With $e$ in
+volts, $S$ is a fixed stand-in until the detector is built from the schematic;
+the Gain knob already acts on the preamp before it:
 
 $$
-S = 0.25 + 9\left(\frac{G}{10}\right)^{1.4}, \qquad
+S = 0.95\ \text{V}^{-1}, \qquad
 u[n] = \mathrm{clamp}\bigl(S\,e[n],\;0,\;1\bigr)
 $$
 
 ```mermaid
 flowchart TB
-    X["x(n), mono sum of the input channels"]
+    X["x(n), mono sum of the preamp outputs"]
     X --> HP["d(n) = high-pass tap at the Contour frequency"]
     HP --> R["r(n) = abs d(n), full-wave rectify"]
     R --> E["e(n) = a*e(n-1) + (1-a)*r(n)<br/>a = exp of -1 / tau*fs,  tau = 3 ms up, 35 ms down"]
-    E --> S["u(n) = clamp of S*e(n) into 0..1<br/>S = 0.25 + 9 * G/10 raised to 1.4"]
+    E --> S["u(n) = clamp of S*e(n) into 0..1<br/>S = 0.95 per volt"]
     S --> V["v(n) = c*v(n-1) + (1-c)*u(n)<br/>c chosen by rising vs falling, and by v(n-1) on release"]
     V --> OUT(["driver in 0..1"])
 ```
@@ -230,8 +249,8 @@ at Q = 17.7, both properties are non-negotiable.
 
 ### Op-amp clipping
 
-[`MuTronFilter.h`](../Source/dsp/MuTronFilter.h) works in volts, with 0 dBFS
-standing for 4.36 V (+12 dBu). Each op-amp output is limited to
+[`MuTronFilter.h`](../Source/dsp/MuTronFilter.h) works on the preamp's output, in
+volts. Each op-amp output is limited to
 $V_r = \pm 7.5\text{ V}$, what a 4558 can typically swing on ±9 V. With
 $h, b, l$ for the high-, band- and low-pass outputs:
 

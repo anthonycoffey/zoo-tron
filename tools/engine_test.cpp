@@ -64,7 +64,7 @@ int main()
     auto burstPeak = [&] (float amp)
     {
         zt::MuTronEngine eng; eng.prepare (fs, 2);
-        eng.setSensitivity (5.0f); eng.setPeak (5.0f);
+        eng.setGain (5.0f); eng.setPeak (5.0f);
         eng.setRange (zt::Range::High); eng.setMode (zt::Mode::BandPass);
         eng.setDirection (zt::Direction::Up);
         const int N = 2048; std::vector<float> L (N), R (N);
@@ -97,6 +97,90 @@ int main()
     const bool sweepOk = loud > quiet;
     ok &= sweepOk;
     printf ("  -> louder opens filter more: %s\n\n", sweepOk ? "OK" : "FAIL");
+
+    printf ("== Preamp matches the schematic, and clips cleanly ==\n");
+    {
+        // 120k over 3.3k plus the 1M pot, at each end of the knob.
+        bool preOk = true;
+        const double want[2] = { 120.0 / 1003.3, 120.0 / 3.3 };
+        auto runPreamp = [] (float knob, double freq, double volts, double rate)
+        {
+            const auto c = zt::computePreampCoeffs (knob, rate);
+            zt::PreampState st;
+            std::vector<float> out ((size_t) rate);
+            for (int n = 0; n < (int) rate; ++n)
+                out[(size_t) n] = st.process (c, (float) (volts * std::sin (2.0 * zt::kPi * freq * n / rate)));
+            return out;
+        };
+        for (int end = 0; end < 2; ++end)
+            for (double rate : { 88200.0, 192000.0 })
+            {
+                const double g = rms (runPreamp ((float) end, 1000.0, 0.05, rate), (int) rate / 2) * std::sqrt (2.0) / 0.05;
+                printf ("  Gain at %2d, fs=%6.0f: %.3f (want %.3f)\n", end * 10, rate, g, want[end]);
+                preOk &= std::fabs (g / want[end] - 1.0) < 0.01;
+            }
+
+        // C1 with 3.3k: -3 dB at 10.26 Hz, so 10 Hz keeps 0.698 of the gain.
+        const double low = rms (runPreamp (1.0f, 10.0, 0.05, 96000.0), 48000) * std::sqrt (2.0) / 0.05 / want[1];
+        printf ("  10 Hz at full Gain: %.3f of midband (want 0.698)\n", low);
+        preOk &= std::fabs (low - 0.698) < 0.01;
+
+        float pk = 0.0f; bool finite = true;
+        for (float y : runPreamp (1.0f, 1234.0, 4.0, 96000.0)) { finite &= std::isfinite (y); pk = std::max (pk, std::fabs (y)); }
+        printf ("  4 V in at full Gain: peak out %.3f V\n", pk);
+        preOk &= finite && pk <= zt::circuit::kRail + 1.0e-3f && pk > zt::circuit::kKnee;
+        ok &= preOk;
+        printf ("  -> gain, low cut and rails: %s\n\n", preOk ? "OK" : "FAIL");
+    }
+
+    printf ("== Gain drives loudness and sweep together ==\n");
+    {
+        auto run = [&] (float knob, float& level)
+        {
+            zt::MuTronEngine eng; eng.prepare (96000.0, 1);
+            eng.setGain (knob); eng.setPeak (0.0f); eng.setDrive (0.0f); eng.setMode (zt::Mode::LowPass);
+            std::vector<float> buf (96000);
+            for (int n = 0; n < 96000; ++n) buf[(size_t) n] = 0.05f * (float) std::sin (2.0 * zt::kPi * 110.0 * n / 96000.0);
+            float* ch[1] = { buf.data() };
+            eng.process (ch, 1, 96000);
+            level = (float) rms (buf, 48000);
+            return eng.lastEnvelope();
+        };
+        float quietOut = 0.0f, loudOut = 0.0f;
+        const float quietEnv = run (4.0f, quietOut), loudEnv = run (8.0f, loudOut);
+        printf ("  Gain 4: out %.3f, sweep %.3f   Gain 8: out %.3f, sweep %.3f\n", quietOut, quietEnv, loudOut, loudEnv);
+        const bool bothOk = loudOut > quietOut * 2.0f && loudEnv > quietEnv * 2.0f;
+        ok &= bothOk;
+        printf ("  -> both rise: %s\n\n", bothOk ? "OK" : "FAIL");
+    }
+
+    printf ("== Moving Gain does not click ==\n");
+    {
+        // Jump the knob between blocks on a steady tone; the output may only move
+        // a little faster than the tone itself would at the louder setting.
+        zt::MuTronEngine eng; eng.prepare (96000.0, 1);
+        eng.setSource (zt::Source::Manual); eng.setManual (1.0f); eng.setPeak (0.0f);
+        eng.setDrive (0.0f); eng.setMode (zt::Mode::LowPass);
+        std::vector<float> buf (4800);
+        float last = 0.0f, stepBefore = 0.0f, stepAfter = 0.0f; int t = 0;
+        for (int blk = 0; blk < 8; ++blk)
+        {
+            eng.setGain (blk < 4 ? 4.0f : 7.0f);
+            for (auto& s : buf) s = 0.1f * (float) std::cos (2.0 * zt::kPi * 100.0 * t++ / 96000.0);
+            float* ch[1] = { buf.data() };
+            eng.process (ch, 1, (int) buf.size());
+            for (float s : buf)
+            {
+                float& step = blk == 4 ? stepAfter : stepBefore;
+                if (blk > 0 && blk != 5 && blk != 6) step = std::max (step, std::fabs (s - last));
+                last = s;
+            }
+        }
+        printf ("  largest step while settled %.5f, while moving %.5f\n", stepBefore, stepAfter);
+        const bool clickOk = stepAfter < stepBefore * 1.5f;
+        ok &= clickOk;
+        printf ("  -> glides: %s\n\n", clickOk ? "OK" : "FAIL");
+    }
 
     printf ("== Filter matches the schematic at every sample rate ==\n");
     {
@@ -161,10 +245,8 @@ int main()
             const auto c = zt::computeMuTronCoeffs (20.0 * std::pow (2.0, 11.0 * rnd()), 1.78 + 15.9 * rnd(), 96000.0);
             const float x = 60.0f * (rnd() - 0.5f);
             const auto o = st.process (c, x);
-            const float v = c.inGain * x - c.k * o.bp - o.lp, a = std::fabs (v);
-            const float want = std::copysign (a <= zt::circuit::kKnee ? a
-                : zt::circuit::kKnee + (zt::circuit::kRail - zt::circuit::kKnee)
-                    * std::tanh ((a - zt::circuit::kKnee) / (zt::circuit::kRail - zt::circuit::kKnee)), v);
+            float slope;
+            const float want = zt::circuit::softRail (c.inGain * x - c.k * o.bp - o.lp, slope);
             for (float y : { o.lp, o.bp, o.hp }) { finite &= std::isfinite (y); worst = std::max (worst, std::fabs (y)); }
             worstErr = std::max (worstErr, std::fabs (o.hp - want));
         }
@@ -180,14 +262,16 @@ int main()
         eng.setSource (zt::Source::Manual); eng.setManual (0.5f); eng.setPeak (10.0f); eng.setDrive (0.0f);
         const int N = 96000; std::vector<float> buf ((size_t) N);
         eng.setRange (zt::Range::High);
+        eng.setGain (5.0f);
         const double fc = 180.0 * std::pow (2.0, 4.25 * 0.5);
-        for (int n = 0; n < N; ++n) buf[(size_t) n] = 0.02f * (float) std::sin (2.0 * zt::kPi * fc * n / 96000.0);
+        for (int n = 0; n < N; ++n) buf[(size_t) n] = 0.01f * (float) std::sin (2.0 * zt::kPi * fc * n / 96000.0);
         float* ch[1] = { buf.data() };
         eng.process (ch, 1, N);
+        const float want = 162.0f / 4.7f * zt::circuit::preampGain (0.5f);
         float pk = 0.0f;
         for (int n = N / 2; n < N; ++n) pk = std::max (pk, std::fabs (buf[(size_t) n]));
-        printf ("  Peak at 10, band-pass at resonance: gain %.2f (want %.2f)\n", pk / 0.02f, 162.0 / 4.7);
-        const bool cleanOk = std::fabs (pk / 0.02f / (162.0f / 4.7f) - 1.0f) < 0.01f;
+        printf ("  Peak at 10, band-pass at resonance: gain %.2f (want %.2f)\n", pk / 0.01f, want);
+        const bool cleanOk = std::fabs (pk / 0.01f / want - 1.0f) < 0.01f;
         ok &= cleanOk;
         printf ("  -> engine passes the filter through: %s\n\n", cleanOk ? "OK" : "FAIL");
     }
@@ -197,7 +281,7 @@ int main()
         auto envForTone = [&] (double freq)
         {
             zt::MuTronEngine eng; eng.prepare (fs, 1);
-            eng.setSensitivity (5.0f); eng.setPeak (5.0f);
+            eng.setGain (5.0f); eng.setPeak (5.0f);
             const int N = 2048; std::vector<float> buf ((size_t) N);
             float maxEnv = 0.0f;
             for (int blk = 0; blk < 16; ++blk)
