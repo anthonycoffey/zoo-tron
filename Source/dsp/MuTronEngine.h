@@ -1,6 +1,7 @@
 #pragma once
 
 #include "StateVariableFilter.h"
+#include "MuTronFilter.h"
 #include "EnvelopeFollower.h"
 #include "Vactrol.h"
 #include "Lfo.h"
@@ -46,7 +47,7 @@ inline float adaaTanh (float x, float& x1) noexcept
               -> vactrol[Attack/Release] ─┐
                           LFO ────────────┤ Source -> cutoff law (+stereo spread)
                           Manual ─────────┘
-              -> nonlinear SVF -> [Drive] -> out
+              -> A2-A4 filter -> [Drive] -> out
 
     The sweep "driver" (0..1) is whichever Source is selected. Width detunes the
     per-channel cutoff so the filter image widens / moves across the stereo field. */
@@ -64,7 +65,7 @@ public:
         detHP.reset();
         detHPCoeffs = computeSVFCoeffs (90.0, 0.707, fs);
 
-        states.assign ((size_t) std::max (1, numChannels), SVFState{});
+        states.assign ((size_t) std::max (1, numChannels), MuTronFilterState{});
         updateRange();
         updateVactrol();
         reset();
@@ -89,8 +90,7 @@ public:
 
     void setPeak (float peakKnob0to10) noexcept
     {
-        const float t = std::clamp (peakKnob0to10 / 10.0f, 0.0f, 1.0f);
-        q = 0.7f * std::pow (18.0f / 0.7f, t);
+        q = circuit::peakToQ (peakKnob0to10 / 10.0f);
     }
 
     void setAttack (float ms) noexcept  { attackMs  = ms; updateVactrol(); }
@@ -118,6 +118,9 @@ public:
         const int chans = std::min (numCh, (int) states.size());
         const float pre    = 1.0f + drive * 6.0f;
         const float makeup = 1.0f / (1.0f + drive * 1.2f);
+        // Fades the shaper out near zero, so that Drive at 0 is the bare filter.
+        const float shaped = std::min (1.0f, drive * 10.0f);
+        constexpr float volts = circuit::kVoltsPerFullScale;
         const bool  perCh  = (chans == 2 && spread > 1.0e-4f);
 
         for (int n = 0; n < numSamples; ++n)
@@ -140,22 +143,23 @@ public:
             const float fcBase = fcMin * std::pow (2.0f, octaves * sweep);
             lastFc = fcBase;
 
-            SVFCoeffs cShared;
+            MuTronFilterCoeffs cShared;
             if (! perCh)
-                cShared = computeSVFCoeffs (fcBase, q, fs);
+                cShared = computeMuTronCoeffs (fcBase, q, fs);
 
             for (int ch = 0; ch < chans; ++ch)
             {
-                const SVFCoeffs c = perCh
-                    ? computeSVFCoeffs (fcBase * (ch == 0 ? (1.0f + spread) : (1.0f - spread)), q, fs)
+                const MuTronFilterCoeffs c = perCh
+                    ? computeMuTronCoeffs (fcBase * (ch == 0 ? (1.0f + spread) : (1.0f - spread)), q, fs)
                     : cShared;
 
-                const SVFOutputs o = states[(size_t) ch].processNL (c, data[ch][n], satHeadroom);
-                float wet = (mode == Mode::LowPass)  ? o.lp
+                const SVFOutputs o = states[(size_t) ch].process (c, data[ch][n] * volts);
+                const float tap = (mode == Mode::LowPass)  ? o.lp
                           : (mode == Mode::BandPass) ? o.bp
                                                      : o.hp;
-                wet = adaaTanh (wet * pre, driveX1[ch]) * makeup;
-                data[ch][n] = wet;
+                const float clean  = tap / volts;
+                const float driven = adaaTanh (clean * pre, driveX1[ch]) * makeup;
+                data[ch][n] = clean + shaped * (driven - clean);
             }
         }
     }
@@ -179,7 +183,7 @@ private:
     Lfo                   lfo;
     SVFState              detHP;
     SVFCoeffs             detHPCoeffs;
-    std::vector<SVFState> states;
+    std::vector<MuTronFilterState> states;
     float                 driveX1[2] = { 0.0f, 0.0f };
 
     float     sensitivity = 4.0f;
@@ -194,7 +198,6 @@ private:
     float     lastFc      = 1000.0f;
     float     fcMin       = 180.0f;
     float     octaves     = 4.25f;
-    const float satHeadroom = 3.0f;
 
     Source    source      = Source::Envelope;
     Range     range       = Range::High;

@@ -5,9 +5,12 @@ map. This document covers the reasoning behind them.
 
 ## Scope
 
-Zoo-Tron III is a **behavioral model, not a circuit model.** It reproduces what
+Zoo-Tron III is mostly a **behavioral model, not a circuit model.** It reproduces what
 the Mu-Tron III does, by construction, rather than simulating what it is made
-of. No schematic was used, and no constant was measured against hardware.
+of. The exception is the filter, which is now built from the 1975 schematic; the
+rest is following, in the order set out in
+[docs/CIRCUIT.md](docs/CIRCUIT.md#migration-plan). No constant was measured
+against hardware.
 
 The original has five controls — Gain, Peak, Range, Mode, Direction. This has
 seventeen parameters. The additions (Attack, Release, Drive, Contour, Output,
@@ -45,8 +48,9 @@ feel right:
 - 80 Hz / 180 Hz sweep floors
 - 4.00 / 4.25 octave sweep spans
 - 0.5x / 2x vactrol release spread
-- `satHeadroom = 3.0`
 - the `0.25 + 9t^1.4` sensitivity curve
+- the filter's ±7.5 V rails, the Peak pot's 15% taper, and 4.36 V at 0 dBFS:
+  typical values, because the schematic doesn't give them
 
 None were matched against a hardware unit. See
 [Known limitations](#known-limitations).
@@ -71,34 +75,25 @@ without altering the audio path.
 Contour was a fixed internal constant at 90 Hz before it became a control,
 which is why that is its default.
 
-### Nonlinear, self-limiting resonance
+### Resonance limited by the op-amp rails
 
-Rather than clamping Q to a safe maximum, the filter's two integrator states
-are soft-clipped every sample. Below the headroom the behavior is essentially
-linear; as resonance rings energy up, the states saturate instead of growing.
-This is how an analog filter self-limits, and it allows high resonance settings
-to remain usable.
+The filter is built from the [schematic](docs/CIRCUIT.md), and its outputs stop
+where the pedal's op-amps would, at about ±7.5 V. Until something reaches a rail
+the filter is exactly linear.
 
-Driven at Q = 16:
+It replaced a `tanh` on the two integrator states, applied every sample. That
+tamed the swelling, but a curve inside an integrator leaks charge on every
+sample, so it drained resonance well below its nominal headroom, and by more at
+higher sample rates. Band-pass gain at resonance, 800 Hz, Peak at maximum:
 
-| Filter variant | Peak gain |
-|---|---|
-| Linear | 8.0x input |
-| Nonlinear (shipped) | 0.95x input |
+| Input | Old filter, 96 / 192 kHz | Now, either rate |
+|---|---|---|
+| 0.01 | 13.3 / 11.7 | 34.5 |
+| 0.1 | 4.2 / 3.4 | about 17, clipping |
 
-This is check #4 of [`tools/engine_test.cpp`](tools/engine_test.cpp), which
-drives both variants at resonance and exits nonzero unless the saturating path
-stays below the linear one:
-
-```sh
-mkdir -p build
-c++ -std=c++20 -O2 -I Source tools/engine_test.cpp -o build/engine_test
-./build/engine_test
-```
-
-The mechanism and the reason the linear variant is retained for the detector
-are documented in the README under
-[Self-limiting resonance](docs/DSP.md#self-limiting-resonance).
+The new figures are higher partly because the circuit has gain of its own: 34.5
+is R9 plus the Peak pot over R5. The mechanism is in
+[Op-amp clipping](docs/DSP.md#op-amp-clipping).
 
 ## Defaults
 

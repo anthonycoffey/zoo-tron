@@ -12,9 +12,9 @@ generic auto-wah:
 - **Vactrol (opto-isolator)** — fast attack, slow *level-dependent* release
   (set by the Attack/Release knobs); the source of the Mu-Tron's vocal,
   rubbery sweep.
-- **State-variable filter** — TPT/Cytomic 2-pole SVF with **nonlinear,
-  self-limiting resonance** that saturates instead of "swelling" out of control,
-  and simultaneous Low Pass / Band Pass / High Pass taps.
+- **State-variable filter** — built from the 1975 Mu-Tron III
+  [schematic](docs/CIRCUIT.md): the pedal's own Peak range and gain, limited by
+  its op-amps' supply rails, with Low Pass / Band Pass / High Pass taps.
 - **ADAA drive** — antiderivative anti-aliased `tanh` saturation, 2× oversampled.
 
 <img width="540" height="585" alt="Zoo-Tron III UI" src="https://github.com/user-attachments/assets/98286a81-6df9-4e97-8846-ef956d7e0f05" />
@@ -152,8 +152,8 @@ flowchart TD
 
     subgraph audio["Audio path — per sample, per channel"]
         LAW --> SPREAD["Width detune<br/>L gets fc * 1+w, R gets fc * 1-w"]
-        SPREAD --> COEF["computeSVFCoeffs<br/>g = tan pi fc / fs, k = 1/Q"]
-        COEF --> SVF["Nonlinear TPT SVF<br/>2 integrator states per channel"]
+        SPREAD --> COEF["computeMuTronCoeffs<br/>g = tan pi fc / fs, k = 1/Q"]
+        COEF --> SVF["A2-A4 filter, in volts<br/>TPT, op-amp rails inside the loop"]
         SVF --> TAP{"Mode tap"}
         TAP --> DRIVE["ADAA tanh drive<br/>pre 1 to 7, matching makeup"]
         DRIVE --> OUTX["Write back in place"]
@@ -198,7 +198,7 @@ sequenceDiagram
 ---
 
 The arithmetic behind each stage — detector, vactrol, cutoff law, the
-state-variable filter, self-limiting resonance, ADAA drive and the output
+state-variable filter, op-amp clipping, ADAA drive and the output
 stage — is in **[docs/DSP.md](docs/DSP.md)**.
 
 ## Parameter map
@@ -206,7 +206,7 @@ stage — is in **[docs/DSP.md](docs/DSP.md)**.
 | Knob | Symbol | Maps to | Law |
 |---|---|---|---|
 | Gain | $S$ | detector sensitivity | $0.25 + 9(G/10)^{1.4}$ |
-| Peak | $Q$ | SVF damping $k = 1/Q$ | $0.7\,(18/0.7)^{P/10}$ |
+| Peak | $Q$ | SVF damping $k = 1/Q$ | $(4.7\text{k} + R_P)/9.4\text{k}$, $R_P$ = 12k to 162k, log taper |
 | Contour | $f_c^{\,\text{det}}$ | detector high-pass | 30–200 Hz, skewed |
 | Attack | $c_A$ | vactrol rise pole | $e^{-1/(Af_s)}$, 1–50 ms |
 | Release | $c_{\text{bright}}, c_{\text{dark}}$ | vactrol fall poles | $R/2$ and $2R$, $R$ = 20–600 ms |
@@ -311,14 +311,16 @@ c++ -std=c++20 -O2 -I Source tools/engine_test.cpp -o build/engine_test
 [`tools/README.md`](tools/README.md) covers all three tools, including how to use
 `render` and `analyze`.
 
-Seven checks run, each printing `OK` or `FAIL`:
+Nine checks run, each printing `OK` or `FAIL`:
 
 | Check | Asserts |
 |---|---|
 | SVF frequency response | LP passes lows and cuts 8 kHz, HP the reverse, BP peaks at $f_c$ |
 | Vactrol dynamics | release is measurably slower than attack |
 | Full-engine sweep | a louder burst opens the filter further, and the output stays finite |
-| Nonlinear resonance | at Q = 16 the saturating path peaks well below the linear one, and stays bounded |
+| Filter gains | passband and resonant gain match the schematic's resistor values within 1% at three sample rates |
+| Filter clipping | outputs stay within the op-amp rails under abuse, and clip the same at 96 and 192 kHz |
+| Drive at 0 | the engine passes the filter through unshaped |
 | Detector high-pass | a 50 Hz note triggers the sweep less than a 300 Hz note at identical level |
 | LFO source | the cutoff sweeps with no input signal at all |
 | Stereo width | at 100% Width, identical mono input produces diverging L/R output |
@@ -326,16 +328,16 @@ Seven checks run, each printing `OK` or `FAIL`:
 The whole run exits nonzero if any check fails, and
 [`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs it on macOS,
 Linux and Windows for every pull request. The
-fourth check is the one that matters most — it is the regression test for the
-swelling problem described in the [design notes](DESIGN-NOTES.md), and the
-source of the before/after figures quoted there.
+two filter checks matter most: they are what ties the filter to the
+[schematic](docs/CIRCUIT.md).
 
 ## Source map
 
 | File | Role |
 |---|---|
 | [`Source/dsp/MuTronEngine.h`](Source/dsp/MuTronEngine.h) | control path, cutoff law, per-channel audio path, ADAA drive |
-| [`Source/dsp/StateVariableFilter.h`](Source/dsp/StateVariableFilter.h) | TPT/Cytomic SVF coefficients, linear and nonlinear per-sample update |
+| [`Source/dsp/StateVariableFilter.h`](Source/dsp/StateVariableFilter.h) | linear TPT/Cytomic SVF, used by the detector's high-pass |
+| [`Source/dsp/MuTronFilter.h`](Source/dsp/MuTronFilter.h) | the audio filter: A2–A4 of the schematic, with op-amp clipping |
 | [`Source/dsp/EnvelopeFollower.h`](Source/dsp/EnvelopeFollower.h) | rectifier + asymmetric one-pole detector |
 | [`Source/dsp/Vactrol.h`](Source/dsp/Vactrol.h) | opto-isolator model, level-dependent release |
 | [`Source/dsp/Lfo.h`](Source/dsp/Lfo.h) | unipolar sine / triangle / square / sample-and-hold |

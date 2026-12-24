@@ -1,9 +1,9 @@
 # The Mu-Tron III circuit
 
 The specification for turning Zoo-Tron from a behavioural clone into a
-schematic-based one. **The engine does not implement this yet**: what ships
-today is described in [DSP.md](DSP.md), and the route from there to here is in
-[Migration plan](#migration-plan).
+schematic-based one. **So far only the filter (A2–A4) is built from it**: the
+engine as it stands is described in [DSP.md](DSP.md), and the remaining steps are
+in the [Migration plan](#migration-plan).
 
 The target is the 1975 Musitronics circuit for units **above S/N 02050**. Other
 versions may differ.
@@ -106,20 +106,20 @@ needed, and each step below can be a separate pull request.
 |---|---|
 | Processor, oversampling, preset storage, CI, `render` / `analyze` | Keep |
 | `MuTronEngine` | Keep the shell, replace the stages inside it |
-| TPT state-variable filter | Keep the linear core: it already matches A2–A4. Replace the clipping |
+| TPT state-variable filter | Done: linear core kept, clipping replaced |
 | `EnvelopeFollower` | Replace with the A5 / C9 model |
 | `Vactrol` | Keep the asymmetric lag, feed it current, output resistance |
 | Drive, Contour, Attack, Release | Remove: the circuit fixes what they adjusted |
 | LFO, Manual, Width, Mix, Output | Keep as extras: they sit outside the circuit |
 | Factory presets, UI | Redo last |
 
-1. **Filter.** Use the Peak equations above, and limit at the op-amp rails
-   inside the filter loop. Today's per-sample `tanh` on the filter states drains
-   resonance: at Q = 17.7, 800 Hz and an input of 0.1, gain at resonance is 4.2
-   at a 96 kHz engine rate and 3.4 at 192 kHz, where the linear filter gives
-   17.7. *Done when* small-signal gain matches theory at every sample rate.
-2. **Gain stage.** Put A1 in the audio path, with rail clipping and a fixed
-   volts-per-full-scale reference. *Done when* gain matches the equation and
+1. **Filter (done).** Uses the Peak equations above, and limits at the op-amp
+   rails inside the filter loop. The previous per-sample `tanh` on the filter states
+   drained resonance: at Q = 17.7, 800 Hz and an input of 0.1, gain at resonance was
+   4.2 at a 96 kHz engine rate and 3.4 at 192 kHz, against 17.7 for the linear
+   filter. Small-signal gain now matches theory at every sample rate.
+2. **Gain stage.** Put A1 in the audio path, with rail clipping, using the
+   filter's 4.36 V full-scale reference. *Done when* gain matches the equation and
    Gain drives both the filter and the detector.
 3. **Envelope.** Model A5 and C9, including ripple and the two Drive settings.
    *Done when* charge and discharge times match the circuit.

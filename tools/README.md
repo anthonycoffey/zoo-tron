@@ -27,13 +27,13 @@ This configures `tools/` as a standalone CMake project in `build-tools/`
 
 | Test | Passes when |
 |---|---|
-| `engine_test` | all seven DSP checks pass — they're listed in the [main README](../README.md#tests) |
+| `engine_test` | all nine DSP checks pass — they're listed in the [main README](../README.md#tests) |
 | `render_smoke` | `render` synthesizes its built-in riff and writes it to a WAV |
 | `analyze_smoke` | `analyze` reads that WAV back |
 
 CTest reports one line per test. Add `-V` to see each test's full output — for
-`engine_test`, the measured values behind every check, such as the linear and
-nonlinear peaks at Q = 16:
+`engine_test`, the measured values behind every check, such as the
+filter's gain at each sample rate:
 
 ```sh
 tools/run-tests.sh -V
