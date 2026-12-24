@@ -58,8 +58,7 @@ and then rounds off into the 7.5 V rail:
 
 ```math
 \sigma(x) = \begin{cases}
-x & |x| \le 6.5 \\
-\mathrm{sgn}(x)\,\bigl(6.5 + \tanh(|x| - 6.5)\bigr) & |x| > 6.5
+x & |x| \le 6.5 \\ \mathrm{sgn}(x)\,\bigl(6.5 + \tanh(|x| - 6.5)\bigr) & |x| > 6.5
 \end{cases}
 ```
 
@@ -76,8 +75,7 @@ y[n] = \frac{F(x[n]) - F(x[n-1])}{x[n] - x[n-1]}
 
 ```math
 F(x) = \begin{cases}
-\tfrac{1}{2}x^2 & |x| \le 6.5 \\
-\tfrac{1}{2}\,6.5^2 + 6.5\,u + \log\cosh u, \quad u = |x| - 6.5 & |x| > 6.5
+\tfrac{1}{2}x^2 & |x| \le 6.5 \\ \tfrac{1}{2}\,6.5^2 + 6.5\,u + \log\cosh u, \quad u = |x| - 6.5 & |x| > 6.5
 \end{cases}
 ```
 
@@ -304,11 +302,7 @@ d=\frac{1}{1+g(g+k)}
 
 ```math
 \begin{aligned}
-h &= d\,\bigl((2-k)\,x - (k+g)\,s_1 - s_2\bigr) &&\text{(high-pass)}\\
-b &= s_1 + g\,h &&\text{(band-pass)}\\
-l &= s_2 + g\,b &&\text{(low-pass)}\\
-s_1 &\leftarrow b + g\,h\\
-s_2 &\leftarrow l + g\,b
+h &= d\,\bigl((2-k)\,x - (k+g)\,s_1 - s_2\bigr) &&\text{(high-pass)}\\ b &= s_1 + g\,h &&\text{(band-pass)}\\ l &= s_2 + g\,b &&\text{(low-pass)}\\ s_1 &\leftarrow b + g\,h\\ s_2 &\leftarrow l + g\,b
 \end{aligned}
 ```
 
