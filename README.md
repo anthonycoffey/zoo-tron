@@ -350,6 +350,7 @@ source of the before/after figures quoted there.
 | [`.github/workflows/release.yml`](.github/workflows/release.yml) | builds each platform on a published release and attaches whatever built |
 | [`tools/verify-universal.sh`](tools/verify-universal.sh) | fails the build unless the macOS bundles carry both `arm64` and `x86_64` slices |
 | [`docs/DSP.md`](docs/DSP.md) | the filter math: every equation the engine implements |
+| [`docs/CIRCUIT.md`](docs/CIRCUIT.md) | the 1975 Mu-Tron III circuit, redrawn and analysed, and the plan for rebuilding the engine from it |
 
 ## License
 
