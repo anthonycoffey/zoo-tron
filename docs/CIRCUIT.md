@@ -123,10 +123,10 @@ needed, and each step below can be a separate pull request.
    both the filter and the detector. Gain matches the equation at both ends.
 3. **Envelope (done).** Models A5 and C9, including ripple and the two Drive
    settings, and matches a fine-step simulation of the circuit.
-4. **Opto (done, needs tuning).** Models A6 and the photocells, and computes
-   cutoff from resistance. Both range floors land on 402 and 181 Hz. R23 and the
-   photocell's curve and speed are typical values, collected at the top of
-   [`Opto.h`](../Source/dsp/Opto.h) for tuning by ear.
+4. **Opto (done).** Models A6 and the photocells, and computes
+   cutoff from resistance. Both range floors land on 402 and 181 Hz. R23
+   was chosen by ear, and the photocell's curve and speed are typical values. All
+   are at the top of [`Opto.h`](../Source/dsp/Opto.h).
 5. **Controls, presets and UI (done).** The original five controls (Gain, Peak,
    Range, Mode, Drive up/down) are up front, with the extras on their own strip.
    Twelve new presets use only the original controls, plus an Output trim.

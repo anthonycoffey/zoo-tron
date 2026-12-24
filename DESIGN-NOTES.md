@@ -46,10 +46,10 @@ Both are cited in the source at the point of use.
 Every voicing constant is an educated value selected to behave correctly and
 feel right:
 
-- the opto: R23 at 3.9k, and photocell figures typical of a VTL5C3, all at the top
+- the opto: R23 at 1.8k, chosen by ear, and photocell figures typical of a VTL5C3, all at the top
   of [`Opto.h`](Source/dsp/Opto.h)
 - the ±7.5 V op-amp rails, the 15% taper of the Gain and Peak pots, and the levels at
-  0 dBFS (1 V in, 2 V out):
+  0 dBFS (1 V in, 1.1 V out):
   typical values, because the schematic doesn't give them
 
 None were matched against a hardware unit. See
@@ -65,7 +65,7 @@ The pedal's detector is sensitive: 0.15 V out of the preamp nearly fills it. Wit
 0 dBFS standing for a realistic interface level of around 4 V, a normally
 recorded track pinned the sweep open almost anywhere on the Gain knob. Treating
 0 dBFS as 1 V, a hot guitar, spreads the sweep across the knob. The output is
-scaled separately, by 2 V, so that the default patch comes out near the level it
+scaled separately, by 1.1 V, so that the default patch comes out near the level it
 went in.
 
 ### Resonance limited by the op-amp rails

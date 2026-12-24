@@ -135,17 +135,17 @@ private:
     // Output brings each one to about the level of the dry signal.
     //                name           rng md dir  gain  peak  out
     const std::vector<ZooPreset> presets {
-        { "Classic Funk",  1, 1, 0,  4.0f, 6.0f,   0.0f },
-        { "Garcia",        1, 0, 0,  4.0f, 5.0f,   2.5f },
-        { "Bootsy",        0, 1, 0,  5.0f, 6.0f,  -1.5f },
-        { "Quack Attack",  1, 1, 0,  5.0f, 8.5f,  -3.5f },
-        { "Higher Ground", 1, 1, 0,  5.5f, 4.0f,   1.5f },
-        { "Vocal Wah",     1, 0, 0,  4.5f, 8.0f,  -2.5f },
-        { "Sub Sweep",     0, 0, 0,  3.5f, 3.0f,   8.0f },
-        { "Mu-Bass",       0, 0, 0,  5.0f, 7.0f,  -3.5f },
-        { "Cosmic Slop",   0, 1, 1,  3.0f, 6.0f,   6.5f },
-        { "Down & Out",    1, 1, 1,  2.5f, 6.0f,   7.5f },
-        { "Spit",          1, 2, 0,  5.0f, 7.0f,  -1.5f },
-        { "Filth",         1, 1, 0,  9.0f, 8.0f, -20.5f },
+        { "Classic Funk",  1, 1, 0,  4.0f, 6.0f,    0.0f },
+        { "Garcia",        1, 0, 0,  4.0f, 5.0f,   -1.5f },
+        { "Bootsy",        0, 1, 0,  5.0f, 6.0f,   -6.5f },
+        { "Quack Attack",  1, 1, 0,  5.0f, 8.5f,   -5.0f },
+        { "Higher Ground", 1, 1, 0,  5.5f, 4.0f,   -0.5f },
+        { "Vocal Wah",     1, 0, 0,  4.5f, 8.0f,   -5.5f },
+        { "Sub Sweep",     0, 0, 0,  3.5f, 3.0f,    1.5f },
+        { "Mu-Bass",       0, 0, 0,  5.0f, 7.0f,   -9.0f },
+        { "Cosmic Slop",   0, 1, 1,  3.0f, 6.0f,    0.5f },
+        { "Down & Out",    1, 1, 1,  2.5f, 6.0f,    3.5f },
+        { "Spit",          1, 2, 0,  5.0f, 7.0f,   -3.0f },
+        { "Filth",         1, 1, 0,  9.0f, 8.0f,  -22.5f },
     };
 };
