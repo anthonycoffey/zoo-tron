@@ -15,8 +15,11 @@ namespace circuit
     inline constexpr float kRail = 7.5f;
     inline constexpr float kKnee = 6.5f;
 
-    // Volts at 0 dBFS. +12 dBu is a common full-scale level for instrument inputs.
-    inline constexpr float kVoltsPerFullScale = 4.36f;
+    // Volts at 0 dBFS, in and out. In: a track recorded at a normal level plays the
+    // part of a hot guitar, which puts the sweep across the whole Gain knob. Out:
+    // higher, because the pedal itself is much louder than what goes in.
+    inline constexpr float kInputVolts  = 1.0f;
+    inline constexpr float kOutputVolts = 2.0f;
 
     // Audio-taper pot: 15% of its resistance at half rotation.
     inline float logTaper (float t) noexcept

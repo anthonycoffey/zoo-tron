@@ -59,7 +59,7 @@ int main (int argc, char** argv)
 {
     if (argc < 2) { printf ("usage: render out.wav [--range lo|hi --mode lp|bp|hp --dir up|down --gain f --peak f --out dB --mix %% --in file.wav]\n"); return 1; }
     std::string outPath = argv[1], inPath;
-    float gain = 5.5f, peak = 6.0f, outDb = 0.0f, mix = 100.0f;
+    float gain = 4.0f, peak = 6.0f, outDb = 0.0f, mix = 100.0f;
     zt::Range range = zt::Range::High; zt::Mode mode = zt::Mode::BandPass; zt::Direction dir = zt::Direction::Up;
 
     for (int i = 2; i < argc - 1; ++i)

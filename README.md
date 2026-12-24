@@ -9,9 +9,9 @@ generic auto-wah:
 - **Input preamp** — the pedal's own Gain stage, from the 1975
   [schematic](docs/CIRCUIT.md): it drives the filter and the envelope together,
   and clips where the op-amp would.
-- **Envelope follower** — full-wave rectifier + asymmetric one-pole detector,
-  with a tunable **sidechain high-pass** (Contour) so fat low notes don't
-  over-trigger the sweep.
+- **Envelope detector** — the pedal's half-wave rectifier and capacitor: a
+  near-instant rise, a straight-line fall, and more sensitivity in Down. An
+  optional **sidechain high-pass** (Contour) stops fat low notes over-triggering.
 - **Vactrol (opto-isolator)** — fast attack, slow *level-dependent* release
   (set by the Attack/Release knobs); the source of the Mu-Tron's vocal,
   rubbery sweep.
@@ -35,13 +35,13 @@ limitations — is in **[DESIGN-NOTES.md](DESIGN-NOTES.md)**.
 |---|---|
 | **Gain** | Input preamp, as on the pedal — louder, then dirtier, and a deeper sweep, all together |
 | **Peak** | Resonance / Q (quack); approaches self-oscillation near max |
-| **Contour** | Sidechain high-pass on the detector — tightens low-note response |
+| **Contour** | Sidechain high-pass on the detector — tightens low-note response. Off at minimum, as on the pedal |
 | **Attack** | How fast the filter opens on a note |
 | **Release** | How slowly it closes (keeps the vactrol's level-dependent tail) |
 | **Drive** | Anti-aliased analog grit into the output stage |
 | **Range** | Low or High frequency sweep band |
 | **Mode** | Low Pass / Band Pass / High Pass |
-| **Direction** | Up (louder = brighter) or Down (louder = darker) |
+| **Direction** | Up (louder = brighter) or Down (louder = darker), which is also about 9 dB more sensitive, as on the pedal |
 | **Source** | What drives the sweep: Envelope, LFO, or Manual |
 | **Rate** | LFO speed, 0.05–20 Hz; the same knob sets the Manual sweep position |
 | **Shape** | LFO waveform: Sine / Triangle / Square / Random (sample & hold) |
@@ -141,9 +141,9 @@ path** that actually filters.
 ```mermaid
 flowchart TD
     subgraph ctrl["Control path — once per sample, mono"]
-        SUM["Sum the preamp outputs, divide by N"] --> DHP["Detector high-pass<br/>SVF hp tap at Contour Hz, Q 0.707"]
-        DHP --> RECT["Rectify + asymmetric one-pole<br/>3 ms rise, 35 ms fall, fixed"]
-        RECT --> SENS["Times 0.95 per volt,<br/>then clamp to 0..1"]
+        SUM["Sum the preamp outputs, divide by N"] --> DHP["Contour high-pass<br/>skipped when Off"]
+        DHP --> RECT["A5 half-wave rectifier<br/>45x in Up, 129x in Down"]
+        RECT --> SENS["C9 capacitor voltage<br/>0 to 6.9 V, scaled to 0..1"]
         SENS --> VAC["Vactrol<br/>Attack, level-dependent Release"]
         VAC --> SRC{"Source"}
         LFO["LFO<br/>sine, triangle, square, sample and hold"] --> SRC
@@ -211,7 +211,7 @@ stage — is in **[docs/DSP.md](docs/DSP.md)**.
 |---|---|---|---|
 | Gain | $A$ | preamp gain | $120\text{k}/(3.3\text{k} + R_G)$, $R_G$ = 1M to 0, reverse-log taper |
 | Peak | $Q$ | SVF damping $k = 1/Q$ | $(4.7\text{k} + R_P)/9.4\text{k}$, $R_P$ = 12k to 162k, log taper |
-| Contour | $f_c^{\,\text{det}}$ | detector high-pass | 30–200 Hz, skewed |
+| Contour | $f_c^{\,\text{det}}$ | detector high-pass | Off, then 30–200 Hz, skewed |
 | Attack | $c_A$ | vactrol rise pole | $e^{-1/(Af_s)}$, 1–50 ms |
 | Release | $c_{\text{bright}}, c_{\text{dark}}$ | vactrol fall poles | $R/2$ and $2R$, $R$ = 20–600 ms |
 | Range | $f_{\min}, N$ | sweep band | 80 Hz/4.00 oct or 180 Hz/4.25 oct |
@@ -315,7 +315,7 @@ c++ -std=c++20 -O2 -I Source tools/engine_test.cpp -o build/engine_test
 [`tools/README.md`](tools/README.md) covers all three tools, including how to use
 `render` and `analyze`.
 
-Twelve checks run, each printing `OK` or `FAIL`:
+Thirteen checks run, each printing `OK` or `FAIL`:
 
 | Check | Asserts |
 |---|---|
@@ -323,19 +323,20 @@ Twelve checks run, each printing `OK` or `FAIL`:
 | Vactrol dynamics | release is measurably slower than attack |
 | Full-engine sweep | a louder burst opens the filter further, and the output stays finite |
 | Preamp | gain at both ends of the knob, the low cut and the rail limit match the schematic |
+| Envelope detector | C9's voltage matches a fine-step simulation of the circuit, and falls in the right time |
 | Gain | turning it up raises both the output level and the sweep |
 | Gain moves | a jump between blocks glides instead of clicking |
 | Filter gains | passband and resonant gain match the schematic's resistor values within 1% at three sample rates |
 | Filter clipping | outputs stay within the op-amp rails under abuse, and clip the same at 96 and 192 kHz |
 | Drive at 0 | the engine passes the filter through unshaped |
-| Detector high-pass | a 50 Hz note triggers the sweep less than a 300 Hz note at identical level |
+| Contour | at 90 Hz, a 50 Hz note triggers the sweep less than a 300 Hz note at identical level |
 | LFO source | the cutoff sweeps with no input signal at all |
 | Stereo width | at 100% Width, identical mono input produces diverging L/R output |
 
 The whole run exits nonzero if any check fails, and
 [`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs it on macOS,
 Linux and Windows for every pull request. The
-preamp and filter checks matter most: they tie the audio path to the
+preamp, detector and filter checks matter most: they tie the engine to the
 [schematic](docs/CIRCUIT.md).
 
 ## Source map
@@ -345,9 +346,9 @@ preamp and filter checks matter most: they tie the audio path to the
 | [`Source/dsp/MuTronEngine.h`](Source/dsp/MuTronEngine.h) | control path, cutoff law, per-channel audio path, ADAA drive |
 | [`Source/dsp/StateVariableFilter.h`](Source/dsp/StateVariableFilter.h) | linear TPT/Cytomic SVF, used by the detector's high-pass |
 | [`Source/dsp/Preamp.h`](Source/dsp/Preamp.h) | the Gain stage: A1 of the schematic |
-| [`Source/dsp/OpAmp.h`](Source/dsp/OpAmp.h) | volts at full scale, op-amp rails and pot taper, shared by both |
+| [`Source/dsp/OpAmp.h`](Source/dsp/OpAmp.h) | volts at full scale, op-amp rails and pot taper, shared by all three |
 | [`Source/dsp/MuTronFilter.h`](Source/dsp/MuTronFilter.h) | the audio filter: A2–A4 of the schematic, with op-amp clipping |
-| [`Source/dsp/EnvelopeFollower.h`](Source/dsp/EnvelopeFollower.h) | rectifier + asymmetric one-pole detector |
+| [`Source/dsp/EnvelopeDetector.h`](Source/dsp/EnvelopeDetector.h) | the envelope: A5 and C9 of the schematic |
 | [`Source/dsp/Vactrol.h`](Source/dsp/Vactrol.h) | opto-isolator model, level-dependent release |
 | [`Source/dsp/Lfo.h`](Source/dsp/Lfo.h) | unipolar sine / triangle / square / sample-and-hold |
 | [`Source/PluginProcessor.cpp`](Source/PluginProcessor.cpp) | parameter layout, oversampling, mix/trim/bypass, UI telemetry |

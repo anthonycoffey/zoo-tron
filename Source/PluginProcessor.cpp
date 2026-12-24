@@ -57,7 +57,7 @@ ZooTronAudioProcessor::createParameterLayout()
 
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { ids::gain, 1 }, "Gain",
-        NormalisableRange<float> (0.0f, 10.0f, 0.01f), 5.5f));
+        NormalisableRange<float> (0.0f, 10.0f, 0.01f), 4.0f));
 
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { ids::peak, 1 }, "Peak",
@@ -100,7 +100,11 @@ ZooTronAudioProcessor::createParameterLayout()
 
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { ids::contour, 1 }, "Contour",
-        NormalisableRange<float> (30.0f, 200.0f, 1.0f, 0.7f), 90.0f));
+        NormalisableRange<float> (30.0f, 200.0f, 1.0f, 0.7f), 30.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction ([] (float hz, int)
+        {
+            return hz <= 30.5f ? String ("Off") : String (roundToInt (hz)); // see MuTronEngine
+        })));
 
     layout.add (std::make_unique<AudioParameterChoice> (
         ParameterID { ids::source, 1 }, "Source",

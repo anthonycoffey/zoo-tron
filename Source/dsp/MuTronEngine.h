@@ -3,7 +3,7 @@
 #include "StateVariableFilter.h"
 #include "Preamp.h"
 #include "MuTronFilter.h"
-#include "EnvelopeFollower.h"
+#include "EnvelopeDetector.h"
 #include "Vactrol.h"
 #include "Lfo.h"
 
@@ -47,7 +47,7 @@ inline float adaaTanh (float x, float& x1) noexcept
         input -> A1 preamp [Gain] ─┬─> A2-A4 filter -> [Drive] -> out
                                    └─> detector (below) sets the cutoff
 
-        [detector HPF] -> rectify/envelope
+        [Contour HPF] -> A5 / C9 envelope
               -> vactrol[Attack/Release] ─┐
                           LFO ────────────┤ Source -> cutoff law (+stereo spread)
                           Manual ─────────┘
@@ -61,12 +61,12 @@ public:
     void prepare (double sampleRate, int numChannels)
     {
         fs = sampleRate;
-        env.prepare (sampleRate);
+        detector.prepare (sampleRate);
         vactrol.prepare (sampleRate);
         lfo.prepare (sampleRate);
 
         detHP.reset();
-        detHPCoeffs = computeSVFCoeffs (90.0, 0.707, fs);
+        setContour (contourHz);
 
         states.assign ((size_t) std::max (1, numChannels), MuTronFilterState{});
         preamps.assign (states.size(), PreampState{});
@@ -79,7 +79,7 @@ public:
 
     void reset()
     {
-        env.reset();
+        detector.reset();
         vactrol.reset();
         lfo.reset();
         detHP.reset();
@@ -104,6 +104,7 @@ public:
     void setAttack (float ms) noexcept  { attackMs  = ms; updateVactrol(); }
     void setRelease (float ms) noexcept { releaseMs = ms; updateVactrol(); }
     void setDrive (float drive0to10) noexcept { drive = std::clamp (drive0to10 / 10.0f, 0.0f, 1.0f); }
+    // At the bottom of its range Contour is out of circuit, as on the pedal.
     void setContour (float hz) noexcept { contourHz = hz; detHPCoeffs = computeSVFCoeffs (contourHz, 0.707, fs); }
 
     void setSource (Source s) noexcept   { source = s; }
@@ -114,7 +115,11 @@ public:
 
     void setRange (Range r) noexcept     { range = r; updateRange(); }
     void setMode (Mode m) noexcept       { mode = m; }
-    void setDirection (Direction d) noexcept { direction = d; }
+    void setDirection (Direction d) noexcept
+    {
+        direction = d;
+        detector.setDown (d == Direction::Down);
+    }
 
     float lastEnvelope() const noexcept { return lastDriver; } // drives the LED + scope motion
     float lastCutoff()   const noexcept { return lastFc; }
@@ -128,7 +133,7 @@ public:
         const float makeup = 1.0f / (1.0f + drive * 1.2f);
         // Fades the shaper out near zero, so that Drive at 0 is the bare filter.
         const float shaped = std::min (1.0f, drive * 10.0f);
-        constexpr float volts = circuit::kVoltsPerFullScale;
+        const bool  contourOn = contourHz > kContourOff;
         const bool  perCh  = (chans == 2 && spread > 1.0e-4f);
 
         if (chans < 1) return;
@@ -147,12 +152,12 @@ public:
             float mono = 0.0f;
             for (int ch = 0; ch < chans; ++ch)
             {
-                data[ch][n] = preamps[(size_t) ch].process (pc, data[ch][n] * volts);
+                data[ch][n] = preamps[(size_t) ch].process (pc, data[ch][n] * circuit::kInputVolts);
                 mono += data[ch][n];
             }
             mono /= (float) chans;
-            const float detector = detHP.process (detHPCoeffs, mono).hp;
-            const float v = vactrol.process (std::clamp (env.process (detector) * kEnvPerVolt, 0.0f, 1.0f));
+            if (contourOn) mono = detHP.process (detHPCoeffs, mono).hp;
+            const float v = vactrol.process (detector.process (mono) / circuit::kEnvelopeMax);
 
             const float lfoVal = lfo.process();
             const float driver = (source == Source::Envelope) ? v
@@ -178,7 +183,7 @@ public:
                 const float tap = (mode == Mode::LowPass)  ? o.lp
                           : (mode == Mode::BandPass) ? o.bp
                                                      : o.hp;
-                const float clean  = tap / volts;
+                const float clean  = tap / circuit::kOutputVolts;
                 const float driven = adaaTanh (clean * pre, driveX1[ch]) * makeup;
                 data[ch][n] = clean + shaped * (driven - clean);
             }
@@ -199,7 +204,7 @@ private:
 
     double fs = 44100.0;
 
-    EnvelopeFollower      env;
+    EnvelopeDetector      detector;
     Vactrol               vactrol;
     Lfo                   lfo;
     SVFState              detHP;
@@ -208,12 +213,10 @@ private:
     std::vector<MuTronFilterState> states;
     float                 driveX1[2] = { 0.0f, 0.0f };
 
-    // Envelope per volt out of A1. Placeholder until the detector is modelled from
-    // the schematic: it keeps the sweep about where it was at the default Gain.
-    static constexpr float kEnvPerVolt = 0.95f;
+    static constexpr float kContourOff = 30.5f; // Hz
 
     PreampCoeffs preamp;
-    float     gainKnob    = 5.5f;
+    float     gainKnob    = 4.0f;
     float     gainNow     = 1.0f;
     float     gainGlide   = 0.0f;
     bool      snapGain    = true;
@@ -221,7 +224,7 @@ private:
     float     attackMs    = 8.0f;
     float     releaseMs   = 180.0f;
     float     drive       = 0.2f;
-    float     contourHz   = 90.0f;
+    float     contourHz   = 30.0f;
     float     manualPos   = 0.5f;
     float     spread      = 0.0f;
     float     lastDriver  = 0.0f;

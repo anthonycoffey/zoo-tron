@@ -1,7 +1,7 @@
 # The Mu-Tron III circuit
 
 The specification for turning Zoo-Tron from a behavioural clone into a
-schematic-based one. **So far the preamp (A1) and the filter (A2–A4) are built from it**: the
+schematic-based one. **So far the preamp (A1), the filter (A2–A4) and the detector (A5, C9) are built from it**: the
 engine as it stands is described in [DSP.md](DSP.md), and the remaining steps are
 in the [Migration plan](#migration-plan).
 
@@ -108,7 +108,7 @@ needed, and each step below can be a separate pull request.
 | `MuTronEngine` | Keep the shell, replace the stages inside it |
 | TPT state-variable filter | Done: linear core kept, clipping replaced |
 | Gain | Done: now the A1 preamp instead of a detector sensitivity |
-| `EnvelopeFollower` | Replace with the A5 / C9 model |
+| `EnvelopeFollower` | Done: replaced by the A5 / C9 model, `EnvelopeDetector` |
 | `Vactrol` | Keep the asymmetric lag, feed it current, output resistance |
 | Drive, Contour, Attack, Release | Remove: the circuit fixes what they adjusted |
 | LFO, Manual, Width, Mix, Output | Keep as extras: they sit outside the circuit |
@@ -121,9 +121,9 @@ needed, and each step below can be a separate pull request.
    filter. Small-signal gain now matches theory at every sample rate.
 2. **Gain stage (done).** A1 is in the audio path, with rail clipping, and feeds
    both the filter and the detector. Gain matches the equation at both ends.
-   The detector still scales A1's output by a placeholder, which step 3 replaces.
-3. **Envelope.** Model A5 and C9, including ripple and the two Drive settings.
-   *Done when* charge and discharge times match the circuit.
+3. **Envelope (done).** Models A5 and C9, including ripple and the two Drive
+   settings, and matches a fine-step simulation of the circuit. Until step 4, C9's
+   voltage still drives the old vactrol and sweep curve.
 4. **Opto.** Model A6 and the photocells, and compute cutoff from resistance.
    R23 becomes one internal calibration constant. *Done when* both range floors
    land on 402 and 181 Hz.
