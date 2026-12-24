@@ -51,7 +51,7 @@ $$
 So $v$ rises in a millisecond or two and falls almost in a straight line, about
 130 ms from full. It also sags between the peaks of a low note, and that ripple
 reaches the filter. Each branch is linear, so the code steps it exactly, with the
-exponentials worked out in advance. The next stage takes $u = v / 6.9$.
+exponentials worked out in advance. The LED shows $v / 6.9$.
 
 ```mermaid
 flowchart TB
@@ -59,78 +59,69 @@ flowchart TB
     X --> HP["Contour high-pass, skipped when Off, then C8"]
     HP --> R["r = clamp of K*x into 0..6.9 V<br/>half-wave, K = 45 up, 129 down"]
     R --> E["v on C9<br/>charges through 330 ohms, falls towards -9 V"]
-    E --> S["u = v / 6.9, so 0..1"]
-    S --> V["v(n) = c*v(n-1) + (1-c)*u(n)<br/>c chosen by rising vs falling, and by v(n-1) on release"]
-    V --> OUT(["driver in 0..1"])
+    E --> S(["v / 6.9 to the LED and scope"])
+    E --> OUT(["to A6 and the opto"])
 ```
 
-## 2. The vactrol — why it sounds like a Mu-Tron
+## 2. The opto — why it sounds like a Mu-Tron
 
-A vactrol is an LED aimed at a light-dependent resistor. Resistance drops
-*fast* when the LED brightens, recovers *slowly* when it dims, and **the
-recovery gets slower the darker the cell already is**. That last property is the
-whole trick: the tail of a note decelerates as it closes, giving the vocal
-"owww" instead of a sterile auto-wah snap.
-
-It's a one-pole smoother whose coefficient is selected per sample:
+[`Opto.h`](../Source/dsp/Opto.h) covers A6, the light source and the photocells. A6
+holds a voltage across R23, which sets the light source's current. It can't exceed
+5.8 V:
 
 $$
-v[n] = c\,v[n-1] + (1-c)\,u[n], \qquad
-c = \begin{cases}
-c_A & u[n] > v[n-1]\\[2pt]
-c_{\text{dark}} + \bigl(c_{\text{bright}} - c_{\text{dark}}\bigr)\,v[n-1] & \text{otherwise}
-\end{cases}
+V = \begin{cases} v & \text{Up} \\ 7.2 - v & \text{Down} \end{cases}
+\quad\text{limited to } [0,\;5.8]\text{ V}, \qquad I = \frac{V}{R_{23}}
 $$
 
-The three time constants come straight from the knobs — Attack $A$ and
-Release $R$ (both in seconds) — with the release spanning a **4:1 range**,
-interpolated in *coefficient* space by the current light level:
+So Up rests dark and Down rests fully lit. LFO and Manual replace this with
+$V = 5.8\,s^2$, where $s$ is their position (inverted in Down). The square makes
+them sweep about evenly in pitch.
+
+Given time, the photocell settles at a conductance that follows a power of the
+current:
 
 $$
-c_A = e^{-1/(A f_s)}, \qquad
-c_{\text{bright}} = e^{-1/(0.5R\,f_s)}, \qquad
-c_{\text{dark}} = e^{-1/(2R\,f_s)}
+G_\infty = \frac{I^{\,0.8}}{30\text{k}}, \qquad I \text{ in mA}
 $$
 
-```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> Holding
-    Holding --> Attack: u(n) > v(n-1), light rising
-    Holding --> Release: u(n) <= v(n-1), light falling
-    Attack --> Holding: v = cA*v + (1-cA)*u
-    Release --> Holding: v = cR*v + (1-cR)*u
-    note right of Attack: cA is one fixed fast pole set by the Attack knob
-    note right of Release: cR slides between tau = R/2 when bright and tau = 2R when dark
-```
-
-So a loud note opens in a few milliseconds and closes over hundreds, *slowing
-down as it goes*. Fully dark, the release is four times longer than fully lit.
-
-## 3. Sweep to cutoff — an exponential law
-
-The selected Source gives a driver $v \in [0,1]$; Direction optionally inverts
-it; the result is mapped exponentially so a sweep sounds linear in pitch:
+It gets there with a lag. Light frees carriers at a steady rate, and they recombine
+in proportion to the square of how many there are:
 
 $$
-s = \begin{cases} v & \text{Up} \\ 1-v & \text{Down} \end{cases}
-\qquad\Longrightarrow\qquad
-f_c = f_{\min}\,2^{\,N s}
+\frac{dG}{dt} = k\,\bigl(G_\infty^2 - G^2\bigr), \qquad k = 2.7\ \text{M}\Omega/\text{s}
 $$
 
-| Range | $f_{\min}$ | $N$ (octaves) | Span |
+It reacts in a millisecond or so in bright light, and **ever more slowly as it
+darkens**. With the light off, resistance climbs at a steady $k$: 35 ms to reach
+100k, and as long again to reach 200k. That is the vocal "owww" at the end of a
+note. The code steps it as
+
+$$
+G \leftarrow \frac{G + k\,\Delta t\,G_\infty^2}{1 + k\,\Delta t\,G}
+$$
+
+which is stable at any rate and settles exactly on $G_\infty$. The Attack knob
+multiplies $k$ by $8\text{ ms}/A$ while brightening, and Release by
+$180\text{ ms}/R$ while dimming, so their defaults are the real cell.
+
+R23 (3.9k), the 30k and 0.8, and $k$ are not on the schematic. They are typical
+values, meant to be tuned by ear.
+
+## 3. Cutoff
+
+Each photocell sits across a 220k resistor in one of the filter's integrators:
+
+$$
+f_c = \frac{1}{2\pi C}\left(\frac{1}{220\text{k}} + G\right)
+$$
+
+| Range | $C$ | Dark | Fully lit |
 |---|---|---|---|
-| **Low** | 80 Hz | 4.00 | 80 Hz → 1.28 kHz |
-| **High** | 180 Hz | 4.25 | 180 Hz → 3.42 kHz |
+| **Low** | 4000 pF | 181 Hz | 2.0 kHz |
+| **High** | 1800 pF | 402 Hz | 4.5 kHz |
 
-```mermaid
-xychart-beta
-    title "Cutoff vs. sweep — Low range lower line, High range upper line"
-    x-axis "sweep s, after Direction" ["0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1.0"]
-    y-axis "cutoff / Hz" 0 --> 3500
-    line [80, 106, 139, 184, 242, 320, 422, 557, 735, 970, 1280]
-    line [180, 242, 324, 436, 585, 785, 1054, 1415, 1900, 2551, 3425]
-```
+The dark figures come straight from the schematic. The lit ones depend on the opto.
 
 The Peak knob $P \in [0,10]$ turns the pedal's 150k log pot, in series with R9.
 With $R_5 = 4.7\text{k}$:

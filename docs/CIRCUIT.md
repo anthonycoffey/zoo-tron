@@ -1,9 +1,9 @@
 # The Mu-Tron III circuit
 
 The specification for turning Zoo-Tron from a behavioural clone into a
-schematic-based one. **So far the preamp (A1), the filter (A2–A4) and the detector (A5, C9) are built from it**: the
-engine as it stands is described in [DSP.md](DSP.md), and the remaining steps are
-in the [Migration plan](#migration-plan).
+schematic-based one. **All of the signal path is now built
+from it**: the engine is described in [DSP.md](DSP.md), and what is left is in the
+[Migration plan](#migration-plan).
 
 The target is the 1975 Musitronics circuit for units **above S/N 02050**. Other
 versions may differ.
@@ -109,7 +109,7 @@ needed, and each step below can be a separate pull request.
 | TPT state-variable filter | Done: linear core kept, clipping replaced |
 | Gain | Done: now the A1 preamp instead of a detector sensitivity |
 | `EnvelopeFollower` | Done: replaced by the A5 / C9 model, `EnvelopeDetector` |
-| `Vactrol` | Keep the asymmetric lag, feed it current, output resistance |
+| `Vactrol` | Done: replaced by A6 and a photocell model, `Opto.h` |
 | Drive, Contour, Attack, Release | Remove: the circuit fixes what they adjusted |
 | LFO, Manual, Width, Mix, Output | Keep as extras: they sit outside the circuit |
 | Factory presets, UI | Redo last |
@@ -122,11 +122,11 @@ needed, and each step below can be a separate pull request.
 2. **Gain stage (done).** A1 is in the audio path, with rail clipping, and feeds
    both the filter and the detector. Gain matches the equation at both ends.
 3. **Envelope (done).** Models A5 and C9, including ripple and the two Drive
-   settings, and matches a fine-step simulation of the circuit. Until step 4, C9's
-   voltage still drives the old vactrol and sweep curve.
-4. **Opto.** Model A6 and the photocells, and compute cutoff from resistance.
-   R23 becomes one internal calibration constant. *Done when* both range floors
-   land on 402 and 181 Hz.
+   settings, and matches a fine-step simulation of the circuit.
+4. **Opto (done, needs tuning).** Models A6 and the photocells, and computes
+   cutoff from resistance. Both range floors land on 402 and 181 Hz. R23 and the
+   photocell's curve and speed are typical values, collected at the top of
+   [`Opto.h`](../Source/dsp/Opto.h) for tuning by ear.
 5. **Controls, presets and UI.** Put the original five controls (Gain, Peak,
    Range, Mode, Drive up/down) up front, with extras separate. Write new
    presets and update the docs.
