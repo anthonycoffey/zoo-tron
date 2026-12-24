@@ -112,8 +112,8 @@ $$
 
 which is stable at any rate and settles exactly on $G_\infty$.
 
-R23 (3.9k), the 30k and 0.8, and $k$ are not on the schematic. They are typical
-values, meant to be tuned by ear.
+R23 (1.8k), the 30k and 0.8, and $k$ are not on the schematic. R23 was chosen by
+ear, and the rest are typical values.
 
 ## 3. Cutoff
 
@@ -125,8 +125,8 @@ $$
 
 | Range | $C$ | Dark | Fully lit |
 |---|---|---|---|
-| **Low** | 4000 pF | 181 Hz | 2.0 kHz |
-| **High** | 1800 pF | 402 Hz | 4.5 kHz |
+| **Low** | 4000 pF | 181 Hz | 3.6 kHz |
+| **High** | 1800 pF | 402 Hz | 7.9 kHz |
 
 The dark figures come straight from the schematic. The lit ones depend on the opto.
 
@@ -240,7 +240,7 @@ at Q = 17.7, both properties are non-negotiable.
 ### Op-amp clipping
 
 [`MuTronFilter.h`](../Source/dsp/MuTronFilter.h) works on the preamp's output, in
-volts, and 2 V of its output becomes 0 dBFS. Each op-amp output is limited to
+volts, and 1.1 V of its output becomes 0 dBFS. Each op-amp output is limited to
 $V_r = \pm 7.5\text{ V}$, what a 4558 can typically swing on ±9 V. With
 $h, b, l$ for the high-, band- and low-pass outputs:
 

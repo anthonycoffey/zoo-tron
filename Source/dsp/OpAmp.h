@@ -17,9 +17,9 @@ namespace circuit
 
     // Volts at 0 dBFS, in and out. In: a track recorded at a normal level plays the
     // part of a hot guitar, which puts the sweep across the whole Gain knob. Out:
-    // higher, because the pedal itself is much louder than what goes in.
+    // set so that the default patch comes out about as loud as it went in.
     inline constexpr float kInputVolts  = 1.0f;
-    inline constexpr float kOutputVolts = 2.0f;
+    inline constexpr float kOutputVolts = 1.1f;
 
     // Audio-taper pot: 15% of its resistance at half rotation.
     inline float logTaper (float t) noexcept

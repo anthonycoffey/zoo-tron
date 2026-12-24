@@ -22,8 +22,8 @@ namespace circuit
     // 0805 itself is undocumented. The cell figures are typical of a VTL5C3, the
     // part builders of clones settle on.
 
-    // How far the filter opens. Lower is brighter.
-    inline constexpr float kR23 = 3.9e3f;
+    // How far the filter opens. Lower is brighter. Chosen by ear, against 3.9k and 9k.
+    inline constexpr float kR23 = 1.8e3f;
 
     // Shape of the sweep: resistance is kCellOhms at 1 mA and falls as current to
     // the power kCellSlope.
