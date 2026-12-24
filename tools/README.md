@@ -89,8 +89,7 @@ build-tools/analyze auditions/*.wav
 | `--mix` | wet signal, 0–100 % | `100` |
 | `--in` | WAV to process — 16/24/32-bit PCM or 32-bit float, downmixed to mono | built-in riff |
 
-`render` drives the bare engine. Attack, Release, Drive and Contour stay at the
-engine's defaults, and there's no oversampling, LFO or Width. It doesn't
+`render` drives the bare engine, with no oversampling, LFO or Width. It doesn't
 resample either, so give `--in` a 48 kHz file.
 
 | `analyze` column | Meaning |

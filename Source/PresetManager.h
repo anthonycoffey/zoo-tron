@@ -14,7 +14,7 @@ struct ZooPreset
 {
     juce::String name;
     int   range, mode, direction; // range 0=Lo/1=Hi, mode 0=LP/1=BP/2=HP, dir 0=Up/1=Down
-    float gain, peak, attack, release, drive, contour, output, mix;
+    float gain, peak, output;     // Mix is always 100%
 };
 
 class PresetManager
@@ -59,12 +59,8 @@ public:
             || (int) v ("direction") != p.direction
             || std::abs (v ("gain")    - p.gain)    > 0.02f
             || std::abs (v ("peak")    - p.peak)    > 0.02f
-            || std::abs (v ("attack")  - p.attack)  > 0.2f
-            || std::abs (v ("release") - p.release) > 1.0f
-            || std::abs (v ("drive")   - p.drive)   > 0.02f
-            || std::abs (v ("contour") - p.contour) > 1.0f
             || std::abs (v ("output")  - p.output)  > 0.05f
-            || std::abs (v ("mix")     - p.mix)     > 0.05f;
+            || std::abs (v ("mix")     - 100.0f)    > 0.05f;
     }
 
     juce::String displayName() const
@@ -85,12 +81,8 @@ public:
         setP ("direction", (float) p.direction);
         setP ("gain",    p.gain);
         setP ("peak",    p.peak);
-        setP ("attack",  p.attack);
-        setP ("release", p.release);
-        setP ("drive",   p.drive);
-        setP ("contour", p.contour);
         setP ("output",  p.output);
-        setP ("mix",     p.mix);
+        setP ("mix",     100.0f);
         apvts.state.setProperty (indexProp, i, nullptr);
         apvts.state.setProperty (nameProp, "", nullptr);
     }
@@ -140,22 +132,20 @@ private:
     const juce::Identifier indexProp { "presetIndex" };
     const juce::Identifier nameProp  { "presetName" };
 
-    //                name           rng md dir  gain  peak  atk    rel    drv   ctr    out    mix
+    // Output brings each one to about the level of the dry signal.
+    //                name           rng md dir  gain  peak  out
     const std::vector<ZooPreset> presets {
-        { "Classic Funk",  1, 1, 0,  4.0f, 6.0f,  8.0f, 180.0f, 2.0f, 30.0f, 0.0f, 100.0f },
-        { "Bootsy",        0, 1, 0,  4.5f, 5.5f, 12.0f, 260.0f, 3.0f, 30.0f, 0.0f, 100.0f },
-        { "Garcia",        1, 0, 0,  3.0f, 4.0f,  6.0f, 150.0f, 1.5f, 30.0f, 0.0f, 100.0f },
-        { "Quack Attack",  1, 1, 0,  6.0f, 8.0f,  3.0f,  90.0f, 4.0f, 30.0f, 0.0f, 100.0f },
-        { "Cosmic Slop",   0, 1, 1,  3.0f, 6.0f, 14.0f, 300.0f, 3.0f, 30.0f, 0.0f, 100.0f },
-        { "Higher Ground", 1, 1, 0,  5.0f, 7.0f,  5.0f, 120.0f, 3.5f, 30.0f, 0.0f, 100.0f },
-        { "Vocal Wah",     1, 0, 0,  3.5f, 5.0f, 10.0f, 200.0f, 2.0f, 30.0f, 0.0f, 100.0f },
-        { "Sub Sweep",     0, 0, 0,  3.5f, 3.5f, 12.0f, 240.0f, 1.5f, 30.0f, 0.0f, 100.0f },
-        { "Synth Sweep",   1, 2, 0,  4.0f, 6.0f,  6.0f, 160.0f, 3.0f, 30.0f, 0.0f, 100.0f },
-        { "Down & Out",    1, 1, 1,  2.5f, 6.0f,  9.0f, 220.0f, 2.5f, 30.0f, 0.0f, 100.0f },
-        { "Mu-Bass",       0, 0, 0,  4.0f, 4.0f, 10.0f, 220.0f, 2.5f, 30.0f, 0.0f, 100.0f },
-        { "Talk Box",      1, 1, 0,  4.5f, 8.5f,  4.0f, 130.0f, 3.0f, 30.0f, 0.0f, 100.0f },
-        { "Filth",         1, 1, 0,  5.5f, 7.0f,  3.0f, 100.0f, 6.0f, 30.0f, 0.0f, 100.0f },
-        { "Slow Motion",   1, 0, 0,  3.5f, 5.0f, 30.0f, 400.0f, 1.5f, 30.0f, 0.0f, 100.0f },
-        { "Spit",          1, 2, 0,  5.0f, 7.0f,  2.0f,  80.0f, 3.0f, 30.0f, 0.0f, 100.0f },
+        { "Classic Funk",  1, 1, 0,  4.0f, 6.0f,   0.0f },
+        { "Garcia",        1, 0, 0,  4.0f, 5.0f,   2.5f },
+        { "Bootsy",        0, 1, 0,  5.0f, 6.0f,  -1.5f },
+        { "Quack Attack",  1, 1, 0,  5.0f, 8.5f,  -3.5f },
+        { "Higher Ground", 1, 1, 0,  5.5f, 4.0f,   1.5f },
+        { "Vocal Wah",     1, 0, 0,  4.5f, 8.0f,  -2.5f },
+        { "Sub Sweep",     0, 0, 0,  3.5f, 3.0f,   8.0f },
+        { "Mu-Bass",       0, 0, 0,  5.0f, 7.0f,  -3.5f },
+        { "Cosmic Slop",   0, 1, 1,  3.0f, 6.0f,   6.5f },
+        { "Down & Out",    1, 1, 1,  2.5f, 6.0f,   7.5f },
+        { "Spit",          1, 2, 0,  5.0f, 7.0f,  -1.5f },
+        { "Filth",         1, 1, 0,  9.0f, 8.0f, -20.5f },
     };
 };

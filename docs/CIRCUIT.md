@@ -110,9 +110,9 @@ needed, and each step below can be a separate pull request.
 | Gain | Done: now the A1 preamp instead of a detector sensitivity |
 | `EnvelopeFollower` | Done: replaced by the A5 / C9 model, `EnvelopeDetector` |
 | `Vactrol` | Done: replaced by A6 and a photocell model, `Opto.h` |
-| Drive, Contour, Attack, Release | Remove: the circuit fixes what they adjusted |
+| Drive, Contour, Attack, Release | Done: removed, because the circuit fixes what they adjusted |
 | LFO, Manual, Width, Mix, Output | Keep as extras: they sit outside the circuit |
-| Factory presets, UI | Redo last |
+| Factory presets, UI | Done: the original five controls up front |
 
 1. **Filter (done).** Uses the Peak equations above, and limits at the op-amp
    rails inside the filter loop. The previous per-sample `tanh` on the filter states
@@ -127,8 +127,8 @@ needed, and each step below can be a separate pull request.
    cutoff from resistance. Both range floors land on 402 and 181 Hz. R23 and the
    photocell's curve and speed are typical values, collected at the top of
    [`Opto.h`](../Source/dsp/Opto.h) for tuning by ear.
-5. **Controls, presets and UI.** Put the original five controls (Gain, Peak,
-   Range, Mode, Drive up/down) up front, with extras separate. Write new
-   presets and update the docs.
+5. **Controls, presets and UI (done).** The original five controls (Gain, Peak,
+   Range, Mode, Drive up/down) are up front, with the extras on their own strip.
+   Twelve new presets use only the original controls, plus an Output trim.
 
 Old presets and sessions will not sound the same afterwards. That is accepted.

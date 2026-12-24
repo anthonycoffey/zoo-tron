@@ -10,16 +10,14 @@ generic auto-wah:
   [schematic](docs/CIRCUIT.md): it drives the filter and the envelope together,
   and clips where the op-amp would.
 - **Envelope detector** — the pedal's half-wave rectifier and capacitor: a
-  near-instant rise, a straight-line fall, and more sensitivity in Down. An
-  optional **sidechain high-pass** (Contour) stops fat low notes over-triggering.
+  near-instant rise, a straight-line fall, and more sensitivity in Down.
 - **Opto-isolator** — a light source and photocells that set the filter's cutoff.
   The photocell reacts fast in the light and slows down as it darkens; the source
   of the Mu-Tron's vocal, rubbery sweep.
-- **State-variable filter** — from the same schematic: the pedal's own Peak range and gain, limited by
-  its op-amps' supply rails, with Low Pass / Band Pass / High Pass taps.
-- **ADAA drive** — antiderivative anti-aliased `tanh` saturation, 2× oversampled.
+- **State-variable filter** — from the same schematic: the pedal's own Peak range and
+  gain, limited by its op-amps' supply rails, with Low Pass / Band Pass / High Pass taps.
 
-<img width="540" height="585" alt="Zoo-Tron III UI" src="https://github.com/user-attachments/assets/98286a81-6df9-4e97-8846-ef956d7e0f05" />
+<img src="docs/ui.png" width="540" alt="Zoo-Tron III UI">
 
 Prebuilt AU and VST3 builds for macOS, Windows and Linux are attached to each
 [release](https://github.com/anthonycoffey/zoo-tron/releases). They are not
@@ -31,21 +29,24 @@ limitations — is in **[DESIGN-NOTES.md](DESIGN-NOTES.md)**.
 
 ## Controls
 
+The pedal's own five:
+
 | Control | What it does |
 |---|---|
-| **Gain** | Input preamp, as on the pedal — louder, then dirtier, and a deeper sweep, all together |
-| **Peak** | Resonance / Q (quack); approaches self-oscillation near max |
-| **Contour** | Sidechain high-pass on the detector — tightens low-note response. Off at minimum, as on the pedal |
-| **Attack** | How fast the photocell brightens; 8 ms is the real one |
-| **Release** | How slowly the photocell darkens; 180 ms is the real one |
-| **Drive** | Anti-aliased analog grit into the output stage |
-| **Range** | Low or High frequency sweep band |
+| **Gain** | Input preamp: louder, then dirtier, and a deeper sweep, all together |
+| **Peak** | Resonance / Q (quack) |
 | **Mode** | Low Pass / Band Pass / High Pass |
-| **Direction** | Up (louder = brighter) or Down (louder = darker), which is also about 9 dB more sensitive, as on the pedal |
+| **Range** | Low or High frequency sweep band |
+| **Drive** | Up (louder = brighter) or Down (louder = darker), which is also about 9 dB more sensitive |
+
+Extras the pedal didn't have, on their own strip:
+
+| Control | What it does |
+|---|---|
 | **Source** | What drives the sweep: Envelope, LFO, or Manual |
-| **Rate** | LFO speed, 0.05–20 Hz; the same knob sets the Manual sweep position |
 | **Shape** | LFO waveform: Sine / Triangle / Square / Random (sample & hold) |
 | **Sync** | Snap the LFO to the nearest host-tempo division |
+| **Rate** | LFO speed, 0.05–20 Hz; the same knob sets the Manual sweep position |
 | **Width** | Stereo detune of the L/R cutoff (0–100% maps to ±25%) |
 | **Output** | Master output trim (±24 dB) |
 | **Mix** | Dry/wet blend; 100% = fully wet, as the original |
@@ -67,13 +68,13 @@ flowchart TB
 
     subgraph proc["ZooTronAudioProcessor — audio thread"]
         direction TB
-        APVTS["APVTS<br/>17 parameters"]
+        APVTS["APVTS<br/>13 parameters"]
         PB["processBlock"]
         OSUP["processSamplesUp<br/>2x half-band IIR"]
         ENG["zt::MuTronEngine"]
         OSDN["processSamplesDown"]
         MIX["Mix / Output / Bypass"]
-        PM["PresetManager<br/>15 factory + user"]
+        PM["PresetManager<br/>12 factory + user"]
     end
 
     HOUT["Host audio out"]
@@ -118,7 +119,7 @@ Parameters are pulled once per block; the filter itself is swept per sample.
 
 ```mermaid
 flowchart TD
-    A["processBlock entry<br/>ScopedNoDenormals"] --> B["Load 17 atomic params,<br/>push into engine setters"]
+    A["processBlock entry<br/>ScopedNoDenormals"] --> B["Load 13 atomic params,<br/>push into engine setters"]
     B --> C{"LFO Sync engaged?"}
     C -->|"yes"| D["Snap rate to the nearest of<br/>11 beat divisions, 4 beats to 1/32,<br/>using playhead BPM"]
     C -->|"no"| E["Use LFO Rate in Hz"]
@@ -141,13 +142,12 @@ path** that actually filters.
 ```mermaid
 flowchart TD
     subgraph ctrl["Control path — once per sample, mono"]
-        SUM["Sum the preamp outputs, divide by N"] --> DHP["Contour high-pass<br/>skipped when Off"]
-        DHP --> RECT["A5 half-wave rectifier<br/>45x in Up, 129x in Down"]
+        SUM["Sum the preamp outputs, divide by N"] --> RECT["A5 half-wave rectifier<br/>45x in Up, 129x in Down"]
         RECT --> SENS["C9 capacitor voltage<br/>0 to 6.9 V, scaled to 0..1"]
         SENS --> SRC{"Source"}
         LFO["LFO<br/>sine, triangle, square, sample and hold"] --> SRC
         MAN["Manual position"] --> SRC
-        SRC --> DIR{"Direction"}
+        SRC --> DIR{"Drive<br/>Up or Down"}
         DIR --> VAC["A6 and the opto<br/>light, then photocell lag"]
         VAC --> LAW["Cutoff<br/>1/220k + photocell, over C"]
     end
@@ -158,8 +158,7 @@ flowchart TD
         SPREAD --> COEF["computeMuTronCoeffs<br/>g = tan pi fc / fs, k = 1/Q"]
         COEF --> SVF["A2-A4 filter, in volts<br/>TPT, op-amp rails inside the loop"]
         SVF --> TAP{"Mode tap"}
-        TAP --> DRIVE["ADAA tanh drive<br/>pre 1 to 7, matching makeup"]
-        DRIVE --> OUTX["Write back in place"]
+        TAP --> OUTX["Write back in place"]
     end
     PRE --> SUM
 ```
@@ -202,8 +201,7 @@ sequenceDiagram
 ---
 
 The arithmetic behind each stage — preamp, detector, opto, cutoff, the
-state-variable filter, op-amp clipping, ADAA drive and the output
-stage — is in **[docs/DSP.md](docs/DSP.md)**.
+state-variable filter, op-amp clipping and the output stage — is in **[docs/DSP.md](docs/DSP.md)**.
 
 ## Parameter map
 
@@ -211,11 +209,7 @@ stage — is in **[docs/DSP.md](docs/DSP.md)**.
 |---|---|---|---|
 | Gain | $A$ | preamp gain | $120\text{k}/(3.3\text{k} + R_G)$, $R_G$ = 1M to 0, reverse-log taper |
 | Peak | $Q$ | SVF damping $k = 1/Q$ | $(4.7\text{k} + R_P)/9.4\text{k}$, $R_P$ = 12k to 162k, log taper |
-| Contour | $f_c^{\,\text{det}}$ | detector high-pass | Off, then 30–200 Hz, skewed |
-| Attack | $k_{\text{rise}}$ | photocell speed, brightening | 8 ms ÷ $A$, $A$ = 1–50 ms |
-| Release | $k_{\text{fall}}$ | photocell speed, dimming | 180 ms ÷ $R$, $R$ = 20–600 ms |
 | Range | $C$ | filter capacitors | 4000 pF or 1800 pF: up from 181 Hz or 402 Hz |
-| Drive | pre, makeup | ADAA gain staging | $1+6d$ in, $1/(1+1.2d)$ out |
 | Width | $w$ | L/R cutoff detune | $0.25 \times \text{Width}/100$ |
 | Rate | — | LFO increment, or Manual position | $0.05$–20 Hz, skewed |
 
@@ -225,7 +219,7 @@ stage — is in **[docs/DSP.md](docs/DSP.md)**.
 
 A real-time **filter scope** draws the response curve with a playhead that
 sweeps along with the envelope as you play, plus a 2048-point FFT of the output
-underneath it. **15 factory presets** (Bootsy, Garcia, Cosmic Slop, Higher
+underneath it. **12 factory presets** (Bootsy, Garcia, Cosmic Slop, Higher
 Ground, …) plus **user presets** saved to disk — click the readout to browse the
 full list or save the current tone, or use ◀ ▶ to step through the factory
 patches. A factory preset shows `*` the moment any value drifts from its
@@ -315,11 +309,11 @@ c++ -std=c++20 -O2 -I Source tools/engine_test.cpp -o build/engine_test
 [`tools/README.md`](tools/README.md) covers all three tools, including how to use
 `render` and `analyze`.
 
-Thirteen checks run, each printing `OK` or `FAIL`:
+Twelve checks run, each printing `OK` or `FAIL`:
 
 | Check | Asserts |
 |---|---|
-| SVF frequency response | LP passes lows and cuts 8 kHz, HP the reverse, BP peaks at $f_c$ |
+| Filter frequency response | LP passes lows and cuts 8 kHz, HP the reverse, BP peaks at $f_c$ |
 | Opto | silence rests at 402 and 181 Hz, Down rests open, and the photocell reaches 100k in 35 ms |
 | Full-engine sweep | a louder burst opens the filter further, and the output stays finite |
 | Preamp | gain at both ends of the knob, the low cut and the rail limit match the schematic |
@@ -328,8 +322,7 @@ Thirteen checks run, each printing `OK` or `FAIL`:
 | Gain moves | a jump between blocks glides instead of clicking |
 | Filter gains | passband and resonant gain match the schematic's resistor values within 1% at three sample rates |
 | Filter clipping | outputs stay within the op-amp rails under abuse, and clip the same at 96 and 192 kHz |
-| Drive at 0 | the engine passes the filter through unshaped |
-| Contour | at 90 Hz, a 50 Hz note triggers the sweep less than a 300 Hz note at identical level |
+| Engine | passes the filter's output through unshaped |
 | LFO source | the cutoff sweeps with no input signal at all |
 | Stereo width | at 100% Width, identical mono input produces diverging L/R output |
 
@@ -343,8 +336,7 @@ preamp, detector and filter checks matter most: they tie the engine to the
 
 | File | Role |
 |---|---|
-| [`Source/dsp/MuTronEngine.h`](Source/dsp/MuTronEngine.h) | control path, cutoff law, per-channel audio path, ADAA drive |
-| [`Source/dsp/StateVariableFilter.h`](Source/dsp/StateVariableFilter.h) | linear TPT/Cytomic SVF, used by the detector's high-pass |
+| [`Source/dsp/MuTronEngine.h`](Source/dsp/MuTronEngine.h) | control path, cutoff law, per-channel audio path |
 | [`Source/dsp/Preamp.h`](Source/dsp/Preamp.h) | the Gain stage: A1 of the schematic |
 | [`Source/dsp/OpAmp.h`](Source/dsp/OpAmp.h) | volts at full scale, op-amp rails and pot taper, shared by the circuit stages |
 | [`Source/dsp/MuTronFilter.h`](Source/dsp/MuTronFilter.h) | the audio filter: A2–A4 of the schematic, with op-amp clipping |

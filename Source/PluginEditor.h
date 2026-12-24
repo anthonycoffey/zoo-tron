@@ -119,13 +119,14 @@ private:
     ZooLookAndFeel lnf;
 
     FilterScope scope;
-    juce::Slider gain, peak, contour, attack, release, drive, rate, width, output, mix;
-    std::unique_ptr<SA> gainAtt, peakAtt, contourAtt, attackAtt, releaseAtt, driveAtt, rateAtt, widthAtt, outputAtt, mixAtt;
+    juce::Slider gain, peak, rate, width, output, mix;
+    std::unique_ptr<SA> gainAtt, peakAtt, rateAtt, widthAtt, outputAtt, mixAtt;
 
     std::unique_ptr<PedalSwitch> rangeSw, modeSw, dirSw, sourceSw, shapeSw, syncSw;
     PresetBar  presetBar;
     Footswitch footswitch;
     EnvLED     led;
+    juce::Rectangle<int> extrasArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ZooTronAudioProcessorEditor)
 };
