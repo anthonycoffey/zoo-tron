@@ -121,12 +121,17 @@ xychart-beta
     line [180, 242, 324, 436, 585, 785, 1054, 1415, 1900, 2551, 3425]
 ```
 
-Resonance is exponential too — the Peak knob $P \in [0,10]$ spans a little over
-4.5 octaves of Q:
+The Peak knob $P \in [0,10]$ turns the pedal's 150k log pot, in series with R9.
+With $R_5 = 4.7\text{k}$:
 
 $$
-Q = 0.7\left(\frac{18}{0.7}\right)^{P/10} \in [0.7,\;18]
+R_P = 12\text{k} + 150\text{k}\cdot\frac{b^{P/10} - 1}{b - 1},\quad b = 32.1,
+\qquad
+Q = \frac{R_5 + R_P}{2R_5} \in [1.78,\;17.7]
 $$
+
+That $b$ gives the pot 15% of its resistance at half rotation, a typical audio
+taper.
 
 And Width detunes the two channels around that cutoff, by up to ±25%, which
 smears the resonant peak across the stereo image:
@@ -186,10 +191,12 @@ $$
 y_{LP} = v_2, \qquad y_{BP} = v_1, \qquad y_{HP} = v_0 - k\,v_1 - v_2
 $$
 
+The audio filter also has the input gain of the circuit's summing amp, $2 - k$,
+so band-pass gain at resonance is $2Q - 1$: from 2.55 to 34.5.
+
 Unrolled for one sample — the two "state out" boxes at the bottom become the
-two "state in" boxes at the top on the next one. The state-update boxes already
-include the `tanh` soft-clip introduced in the next subsection, because the
-audio path always runs the nonlinear variant:
+two "state in" boxes at the top on the next one. This is the linear
+case; the next subsection covers what happens when an op-amp clips:
 
 ```mermaid
 flowchart TB
@@ -212,49 +219,47 @@ flowchart TB
     B2 --> HPT
     V0 --> HPT
 
-    B1 --> U1["s1 out := 2*v1 - s1<br/>then h * tanh of s1/h"]
-    B2 --> U2["s2 out := 2*v2 - s2<br/>then h * tanh of s2/h"]
+    B1 --> U1["s1 out := 2*v1 - s1"]
+    B2 --> U2["s2 out := 2*v2 - s2"]
 ```
 
 Why TPT rather than the classic Chamberlin SVF: the prewarped $\tan$ keeps the
 cutoff **exact at any sample rate right up to Nyquist**, and the filter stays
 stable at very high resonance. For a filter being swept several octaves per note
-at Q = 18, both properties are non-negotiable.
+at Q = 17.7, both properties are non-negotiable.
 
-### Self-limiting resonance
+### Op-amp clipping
 
-The two integrator states are soft-clipped **every sample**, after the update:
+[`MuTronFilter.h`](../Source/dsp/MuTronFilter.h) works in volts, with 0 dBFS
+standing for 4.36 V (+12 dBu). Each op-amp output is limited to
+$V_r = \pm 7.5\text{ V}$, what a 4558 can typically swing on ±9 V. With
+$h, b, l$ for the high-, band- and low-pass outputs:
 
 $$
-s_i \leftarrow h\tanh\!\left(\frac{s_i}{h}\right), \qquad h = 3
+h = \sigma\bigl((2-k)\,v_0 - k\,b - l\bigr), \qquad
+b = \mathrm{clamp}(s_1 + g\,h), \qquad
+l = \mathrm{clamp}(s_2 + g\,b)
 $$
 
-Below the headroom this is essentially the identity ($\tanh x \approx x$), so
-the filter is linear at normal levels. As resonance rings energy up, the states
-saturate instead of growing — exactly how an analog filter self-limits, and
-what stops a parked resonant peak from swelling ugly on a sustained note.
+$$
+s_1 \leftarrow b + g\,h, \qquad s_2 \leftarrow l + g\,b
+$$
 
-Note which variant runs where. The audio path calls `processNL` on every sample
-and every channel; the linear `process` is used only by the detector's
-high-pass, where there is nothing to run away. The outputs for the current
-sample are read *before* the clip is applied, so the saturation shapes the next
-sample rather than the one it is computed from.
+- **The integrators clamp hard.** An integrator holds its charge until its output
+  hits the rail, then stops. A curve such as `tanh` here would leak charge on
+  every sample, draining resonance by an amount that depends on the sample rate.
+- **The summing amp has a rounded knee**, $\sigma$, from 6.5 V to the rail. It has
+  no memory, so a curve is safe there.
 
-Driven at $Q = 16$, the linear variant peaks at **8.0x** input and the
-nonlinear variant at **0.95x** — the filter stops short of unity gain where
-the linear form would ring eight times louder than its input.
+Below the limits this is exactly the linear filter, and the code takes that
+path directly. Otherwise $h$ appears on both sides, so it is solved per sample by
+Newton's method with a bisection fallback. The mismatch only ever rises with $h$,
+so there is always exactly one solution.
 
-This is check #4 in [`tools/engine_test.cpp`](../tools/engine_test.cpp), which
-drives both variants at resonance and compares their peaks — see
-[Tests](../README.md#tests) below.
-
-```mermaid
-flowchart LR
-    A["Resonant peak rings up"] --> B{"abs state vs h = 3"}
-    B -->|"well below"| C["tanh is near-linear:<br/>textbook SVF response"]
-    B -->|"approaching"| D["states compress,<br/>peak gain folds over"]
-    D --> E["Bounded output,<br/>no runaway swell"]
-```
+[`tools/engine_test.cpp`](../tools/engine_test.cpp) checks the gains against the
+resistor values, that clipping matches between 96 and 192 kHz, and that the
+outputs never pass the rails. The detector's high-pass still uses the plain
+linear filter in [`StateVariableFilter.h`](../Source/dsp/StateVariableFilter.h).
 
 ## 5. ADAA drive
 
@@ -285,6 +290,9 @@ flowchart TD
     A --> M
     M --> ST["w_prev := w, per channel"]
 ```
+
+Below Drive 1 the shaper is crossfaded with the bare filter, so Drive at 0 is
+clean.
 
 Combined with 2× oversampling, this pushes most of what the drive and the
 resonant filter generate above the audible band rather than folding it back in.

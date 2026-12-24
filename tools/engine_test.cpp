@@ -98,26 +98,98 @@ int main()
     ok &= sweepOk;
     printf ("  -> louder opens filter more: %s\n\n", sweepOk ? "OK" : "FAIL");
 
-    printf ("== Nonlinear resonance self-limits (kills runaway swell) ==\n");
+    printf ("== Filter matches the schematic at every sample rate ==\n");
     {
-        const double fc = 800.0, qHigh = 16.0;
-        const auto c = zt::computeSVFCoeffs (fc, qHigh, fs);
-        zt::SVFState lin, nl;
-        float linPeak = 0.0f, nlPeak = 0.0f; bool nlFinite = true;
-        const int N = (int) (fs * 1.0);
-        for (int n = 0; n < N; ++n)
+        // Settled output RMS over input RMS, for one tap at one frequency.
+        auto gainOf = [] (int tap, double freq, double fc, double q, double rate, double volts)
         {
-            const float x = 0.5f * (float) std::sin (2.0 * zt::kPi * fc * n / fs); // drive AT resonance
-            linPeak = std::max (linPeak, std::fabs (lin.process (c, x).bp));
-            const float y = nl.processNL (c, x, 3.0f).bp;
-            nlPeak = std::max (nlPeak, std::fabs (y));
-            if (! std::isfinite (y)) nlFinite = false;
+            const auto c = zt::computeMuTronCoeffs (fc, q, rate);
+            zt::MuTronFilterState st;
+            const int N = (int) rate;
+            std::vector<float> out ((size_t) N);
+            for (int n = 0; n < N; ++n)
+            {
+                const auto o = st.process (c, (float) (volts * std::sin (2.0 * zt::kPi * freq * n / rate)));
+                out[(size_t) n] = tap == 0 ? o.lp : tap == 1 ? o.bp : o.hp;
+            }
+            return rms (out, N / 2) * std::sqrt (2.0) / volts;
+        };
+
+        // Peak pot at each end: R9 + Rpot = 12k and 162k, against R5 = 4.7k.
+        bool lawOk = true;
+        const double rp[2] = { 12.0e3, 162.0e3 };
+        for (int end = 0; end < 2; ++end)
+        {
+            const double q = zt::circuit::peakToQ ((float) end);
+            lawOk &= std::fabs (q - (4.7e3 + rp[end]) / 9.4e3) < 0.01;
+            const double bpWant = rp[end] / 4.7e3, passWant = 2.0 * rp[end] / (4.7e3 + rp[end]);
+            for (double rate : { 88200.0, 96000.0, 192000.0 })
+                for (double volts : { 0.01, 0.2 }) // both below clipping
+                {
+                    const double bp = gainOf (1, 800.0, 800.0, q, rate, volts);
+                    const double lp = gainOf (0, 20.0, 800.0, q, rate, volts);
+                    const double hp = gainOf (2, 16000.0, 800.0, q, rate, volts);
+                    printf ("  Q=%5.2f fs=%6.0f in=%.2fV: BP=%5.2f (want %5.2f)  LP=%.3f HP=%.3f (want %.3f)\n",
+                            q, rate, volts, bp, bpWant, lp, hp, passWant);
+                    lawOk &= std::fabs (bp / bpWant - 1.0) < 0.01
+                          && std::fabs (lp / passWant - 1.0) < 0.01
+                          && std::fabs (hp / passWant - 1.0) < 0.01;
+                }
         }
-        printf ("  driven at resonance (Q=16): linear peak=%.2f  nonlinear peak=%.2f  finite=%s\n",
-                linPeak, nlPeak, nlFinite ? "yes" : "NO");
-        const bool nlOk = nlFinite && nlPeak < linPeak * 0.9f;
-        ok &= nlOk;
-        printf ("  -> nonlinear path stays bounded: %s\n\n", nlOk ? "OK" : "FAIL");
+        ok &= lawOk;
+        printf ("  -> gains match the resistor values: %s\n\n", lawOk ? "OK" : "FAIL");
+
+        printf ("== Clipping stays at the rails and does not depend on sample rate ==\n");
+        bool clipOk = true;
+        for (double freq : { 400.0, 800.0 }) // off resonance, then on it; fc = 800 Hz, Peak at 10
+            for (double volts : { 0.5, 5.0 })
+            {
+                const double a = gainOf (1, freq, 800.0, 17.73, 96000.0, volts);
+                const double b = gainOf (1, freq, 800.0, 17.73, 192000.0, volts);
+                printf ("  %3.0f Hz in=%.1fV: BP gain %.3f at 96k, %.3f at 192k\n", freq, volts, a, b);
+                clipOk &= std::fabs (a / b - 1.0) < 0.02;
+            }
+
+        // Noise far past clipping while the cutoff jumps around every sample.
+        // Also checks the solver: hp must satisfy the A2 equation it solved.
+        zt::MuTronFilterState st;
+        uint32_t rng = 1u;
+        auto rnd = [&rng] { rng = rng * 1664525u + 1013904223u; return (float) (rng >> 9) / 8388608.0f; };
+        float worst = 0.0f, worstErr = 0.0f; bool finite = true;
+        for (int n = 0; n < 400000; ++n)
+        {
+            const auto c = zt::computeMuTronCoeffs (20.0 * std::pow (2.0, 11.0 * rnd()), 1.78 + 15.9 * rnd(), 96000.0);
+            const float x = 60.0f * (rnd() - 0.5f);
+            const auto o = st.process (c, x);
+            const float v = c.inGain * x - c.k * o.bp - o.lp, a = std::fabs (v);
+            const float want = std::copysign (a <= zt::circuit::kKnee ? a
+                : zt::circuit::kKnee + (zt::circuit::kRail - zt::circuit::kKnee)
+                    * std::tanh ((a - zt::circuit::kKnee) / (zt::circuit::kRail - zt::circuit::kKnee)), v);
+            for (float y : { o.lp, o.bp, o.hp }) { finite &= std::isfinite (y); worst = std::max (worst, std::fabs (y)); }
+            worstErr = std::max (worstErr, std::fabs (o.hp - want));
+        }
+        printf ("  abused: worst output %.3f V, worst solver error %.5f V, finite=%s\n", worst, worstErr, finite ? "yes" : "NO");
+        clipOk &= finite && worst <= zt::circuit::kRail + 1.0e-3f && worstErr < 0.01f;
+        ok &= clipOk;
+        printf ("  -> clipping bounded and consistent: %s\n\n", clipOk ? "OK" : "FAIL");
+    }
+
+    printf ("== Drive at 0 leaves the filter clean ==\n");
+    {
+        zt::MuTronEngine eng; eng.prepare (96000.0, 1);
+        eng.setSource (zt::Source::Manual); eng.setManual (0.5f); eng.setPeak (10.0f); eng.setDrive (0.0f);
+        const int N = 96000; std::vector<float> buf ((size_t) N);
+        eng.setRange (zt::Range::High);
+        const double fc = 180.0 * std::pow (2.0, 4.25 * 0.5);
+        for (int n = 0; n < N; ++n) buf[(size_t) n] = 0.02f * (float) std::sin (2.0 * zt::kPi * fc * n / 96000.0);
+        float* ch[1] = { buf.data() };
+        eng.process (ch, 1, N);
+        float pk = 0.0f;
+        for (int n = N / 2; n < N; ++n) pk = std::max (pk, std::fabs (buf[(size_t) n]));
+        printf ("  Peak at 10, band-pass at resonance: gain %.2f (want %.2f)\n", pk / 0.02f, 162.0 / 4.7);
+        const bool cleanOk = std::fabs (pk / 0.02f / (162.0f / 4.7f) - 1.0f) < 0.01f;
+        ok &= cleanOk;
+        printf ("  -> engine passes the filter through: %s\n\n", cleanOk ? "OK" : "FAIL");
     }
 
     printf ("== Detector high-pass tames low-note over-trigger ==\n");

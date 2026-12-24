@@ -135,17 +135,18 @@ void FilterScope::paint (juce::Graphics& g)
 
     auto fToX = [&] (float f) { return L + (std::log10 (f) - lmin) / (lmax - lmin) * W; };
     auto xToF = [&] (float xx) { return std::pow (10.0f, lmin + (xx - L) / W * (lmax - lmin)); };
-    const float dbMax = 24.0f, dbMin = -30.0f;
+    const float dbMax = 36.0f, dbMin = -30.0f;
     auto dbToY = [&] (float db) { return T + (dbMax - db) / (dbMax - dbMin) * H; };
 
-    const float qc = juce::jmax (0.2f, qv);
+    const float qc = juce::jmax (0.51f, qv);
+    const float inGain = 2.0f - 1.0f / qc; // A2's gain, see dsp/MuTronFilter.h
     auto magAt = [&] (float w)
     {
         const float denom = std::sqrt ((1.0f - w * w) * (1.0f - w * w) + (w / qc) * (w / qc));
         const float m = (mode == 0) ? 1.0f / denom
-                      : (mode == 1) ? (w / qc) / denom
+                      : (mode == 1) ? w / denom
                                     : (w * w) / denom;
-        return 20.0f * std::log10 (juce::jmax (1.0e-4f, m));
+        return 20.0f * std::log10 (juce::jmax (1.0e-4f, inGain * m));
     };
 
     {
@@ -174,7 +175,7 @@ void FilterScope::paint (juce::Graphics& g)
         for (float f : { 100.0f, 1000.0f, 10000.0f })
             g.drawLine (fToX (f), T, fToX (f), B, 1.0f);
         g.setColour (colours::grid0);
-        for (float db : { 12.0f, 0.0f, -12.0f, -24.0f })
+        for (float db : { 24.0f, 12.0f, 0.0f, -12.0f, -24.0f })
             g.drawLine (L, dbToY (db), R, dbToY (db), 1.0f);
 
         g.setColour (colours::textMute);
