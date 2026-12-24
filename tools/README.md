@@ -7,7 +7,7 @@ no JUCE download.
 
 | File | What it is |
 |---|---|
-| [`engine_test.cpp`](engine_test.cpp) | behavioural test suite: seven checks, exits nonzero if any fails |
+| [`engine_test.cpp`](engine_test.cpp) | behavioural test suite: twelve checks, exits nonzero if any fails |
 | [`render.cpp`](render.cpp) | renders a phrase through the engine to a WAV, for voicing by ear |
 | [`analyze.cpp`](analyze.cpp) | level, brightness and sweep-depth readout of WAV files |
 | [`wav.h`](wav.h) | minimal WAV reader/writer shared by `render` and `analyze` |
@@ -27,7 +27,7 @@ This configures `tools/` as a standalone CMake project in `build-tools/`
 
 | Test | Passes when |
 |---|---|
-| `engine_test` | all thirteen DSP checks pass — they're listed in the [main README](../README.md#tests) |
+| `engine_test` | all twelve DSP checks pass — they're listed in the [main README](../README.md#tests) |
 | `render_smoke` | `render` synthesizes its built-in riff and writes it to a WAV |
 | `analyze_smoke` | `analyze` reads that WAV back |
 
@@ -82,7 +82,7 @@ build-tools/analyze auditions/*.wav
 |---|---|---|
 | `--range` | `lo`, `hi` | `hi` |
 | `--mode` | `lp`, `bp`, `hp` | `bp` |
-| `--dir` | `up`, `down` | `up` |
+| `--dir` | the Drive switch: `up`, `down` | `up` |
 | `--gain` | input preamp gain, 0–10 | `4.0` |
 | `--peak` | resonance, 0–10 | `6` |
 | `--out` | output trim, dB | `0` |
