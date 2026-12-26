@@ -103,8 +103,8 @@ public:
             gainNow = preamp.gain + gainGlide * (gainNow - preamp.gain);
             pc.gain = gainNow;
 
-            // A1 feeds the filter and the detector. Detection always runs (so the
-            // LED tracks in every mode).
+            // A1 feeds the filter and the detector. Detection always runs, so
+            // switching back to Envelope picks up mid-note.
             float mono = 0.0f;
             for (int ch = 0; ch < chans; ++ch)
             {

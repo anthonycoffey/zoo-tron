@@ -6,7 +6,7 @@
 namespace zt
 {
 // A small unipolar (0..1) LFO with sine / triangle / square / sample-&-hold
-// shapes, used as an alternative sweep source to the envelope follower.
+// shapes, used as an alternative sweep source to the envelope detector.
 class Lfo
 {
 public:
