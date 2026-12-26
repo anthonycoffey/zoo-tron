@@ -6,7 +6,7 @@
 #
 # macos-universal is the expensive one, because it needs a real JUCE plugin
 # build. It is here because the universal-binary promise was checked only by
-# release.yml, which fires after a release is published. That is how v0.1.0-rc1
+# release.yml, which at the time fired after a release was published. That is how v0.1.0-rc1
 # and rc2 shipped arm64-only bundles described as universal with every job
 # green: nothing looked at a binary until it was already public.
 #
