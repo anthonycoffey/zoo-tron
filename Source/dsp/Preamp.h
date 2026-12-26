@@ -61,8 +61,8 @@ struct PreampState
         const float lp = v + s;
         s = lp + v;
 
-        // With up to 31 dB of gain this can clip hard, so it is anti-aliased the
-        // same way as the Drive stage (first-order ADAA). In double precision,
+        // With up to 31 dB of gain this can clip hard, so it is anti-aliased with
+        // first-order ADAA (see docs/DSP.md). In double precision,
         // because the integral gets large while its differences stay small.
         const double x  = (double) c.gain * (volts - lp);
         const double f  = circuit::softRailIntegral (x);

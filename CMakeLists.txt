@@ -24,7 +24,9 @@ if(CMAKE_HOST_APPLE)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build architectures")
 endif()
 
-project(ZooTron VERSION 0.1.0 LANGUAGES C CXX)
+# Hosts cache plugins by this version, so bump it whenever the parameters or the
+# panel change. Otherwise a DAW can keep showing what it scanned last time.
+project(ZooTron VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,8 +38,11 @@ if(APPLE)
     foreach(_zt_var CMAKE_OSX_ARCHITECTURES CMAKE_OSX_DEPLOYMENT_TARGET)
         if(NOT ${_zt_var})
             message(FATAL_ERROR
-                "${_zt_var} is empty. The Apple settings block must stay above "
-                "project() - see the comment at the top of this file.")
+                "${_zt_var} is empty. If this build folder is from an older "
+                "checkout, its saved settings are stale: re-run with "
+                "cmake --fresh (3.24+), or delete the folder. Otherwise, the "
+                "Apple settings block has moved below project() - see the "
+                "comment at the top of this file.")
         endif()
     endforeach()
     unset(_zt_var)
