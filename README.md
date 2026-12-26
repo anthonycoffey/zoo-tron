@@ -379,7 +379,7 @@ preamp, detector, opto and filter checks matter most: they tie the engine to the
 | [`tools/analyze.cpp`](tools/analyze.cpp) | peak / RMS / spectral report on a rendered WAV |
 | [`tools/run-tests.sh`](tools/run-tests.sh) | builds the three tools without JUCE and runs them under CTest |
 | [`.github/workflows/tests.yml`](.github/workflows/tests.yml) | runs that suite on arm64 and Intel macOS, Linux and Windows, and checks the universal build |
-| [`.github/workflows/release.yml`](.github/workflows/release.yml) | builds each platform on a published release and attaches whatever built |
+| [`.github/workflows/release.yml`](.github/workflows/release.yml) | run by hand with a tag: builds each platform and attaches the files to a draft release, ready to publish |
 | [`tools/verify-universal.sh`](tools/verify-universal.sh) | fails the build unless the macOS bundles carry both `arm64` and `x86_64` slices |
 | [`docs/DSP.md`](docs/DSP.md) | every equation the engine implements, stage by stage |
 | [`docs/CIRCUIT.md`](docs/CIRCUIT.md) | the 1975 Mu-Tron III circuit, redrawn and analysed, and how the engine was rebuilt from it |
