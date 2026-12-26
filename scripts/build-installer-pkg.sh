@@ -3,7 +3,7 @@
 # Run from repo root after: cmake --build build --target ZooTron
 #
 # Usage:
-#   ./scripts/build-installer-pkg.sh [--sign-plugins] [--version 0.1.0]
+#   ./scripts/build-installer-pkg.sh [--sign-plugins] [--version 0.2.0]
 #
 # Output: release-artefacts/Zoo-Tron-III-macOS-Installer.pkg
 # Install location:
@@ -22,7 +22,7 @@ PKG_IDENTIFIER="com.anthonycoffey.zootron"
 PKG_BASENAME="Zoo-Tron-III-macOS-Installer.pkg"
 
 SIGN_PLUGINS=false
-PKG_VERSION="0.1.0"
+PKG_VERSION="0.2.0"
 
 while [ $# -gt 0 ]; do
     case "$1" in
