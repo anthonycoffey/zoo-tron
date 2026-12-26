@@ -23,9 +23,9 @@ by ear.
 
 Prebuilt AU and VST3 builds for macOS, Windows and Linux are attached to each
 [release](https://github.com/anthonycoffey/zoo-tron/releases). They are not
-code-signed — see [Install](#install) for the one extra step macOS needs. Releases up to
-`v0.1.0-rc4` are from before the schematic rebuild and sound different, so
-[build from source](#build) for the design described here.
+code-signed — see [Install](#install) for the one extra step macOS needs. The
+design described here starts with `v0.1.0-rc5`; earlier releases are from before the
+schematic rebuild and sound different.
 
 The reasoning behind the design, the defaults and the known limitations are in
 **[DESIGN-NOTES.md](DESIGN-NOTES.md)**.
@@ -254,8 +254,9 @@ The builds are **not code-signed or notarized** — that needs a paid Apple
 Developer account. Everything below works regardless; macOS just needs to be
 told once that you trust the files.
 
-**macOS, installer.** Double-clicking the `.pkg` will be blocked, so right-click
-it and choose Open, or run it directly:
+**macOS, installer.** Double-clicking the `.pkg` will be blocked the first time. Then go to
+System Settings → Privacy & Security, scroll down and click **Open Anyway**. On macOS 14
+and earlier you can also right-click the file and choose Open. Or run it from Terminal:
 
 ```sh
 sudo installer -pkg Zoo-Tron-III-macOS-Installer.pkg -target /
