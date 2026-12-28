@@ -144,8 +144,8 @@ unless both `arm64` and `x86_64` slices are present.
   stays in LFO mode. User presets store everything.
 - **Old sessions and user presets load, but sound different.** They were saved against
   the earlier engine, and settings for the removed knobs are ignored.
-- **Host coverage is limited.** Since the rebuild, the VST3 passes pluginval on Linux.
-  It has not been tried in a DAW yet.
+- **Host coverage is limited.** Since the rebuild, the plugin has been used in LUNA
+  on macOS, and the VST3 passes pluginval on Linux. Other DAWs have not been tried.
 - **Sync assumes 120 BPM** when no host tempo is available.
 - **Width requires a stereo track** to be audible at all.
 

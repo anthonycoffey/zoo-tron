@@ -24,7 +24,7 @@ by ear.
 Prebuilt AU and VST3 builds for macOS, Windows and Linux are attached to each
 [release](https://github.com/anthonycoffey/zoo-tron/releases). They are not
 code-signed — see [Install](#install) for the one extra step macOS needs. The
-design described here starts with `v0.1.0-rc5`; earlier releases are from before the
+design described here starts with `v0.2.0`; `v0.1.0-rc4` and earlier are from before the
 schematic rebuild and sound different.
 
 The reasoning behind the design, the defaults and the known limitations are in
