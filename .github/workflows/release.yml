@@ -47,7 +47,7 @@ jobs:
     name: Check tag
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Check the tag against the project version
         env:
@@ -87,12 +87,10 @@ jobs:
     needs: test
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true
+      - uses: actions/checkout@v6
 
       - name: Cache JUCE FetchContent
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: build/_deps
           key: ${{ runner.os }}-juce-8.0.14-${{ hashFiles('CMakeLists.txt') }}
@@ -129,13 +127,13 @@ jobs:
         run: ./scripts/build-installer-pkg.sh --version "$RELEASE_TAG"
 
       - name: Upload zip artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Zoo-Tron-III-macOS
           path: Zoo-Tron-III-macOS.zip
 
       - name: Upload pkg artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Zoo-Tron-III-macOS-Installer
           path: release-artefacts/Zoo-Tron-III-macOS-Installer.pkg
@@ -148,12 +146,10 @@ jobs:
     needs: test
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true
+      - uses: actions/checkout@v6
 
       - name: Cache JUCE FetchContent
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: build/_deps
           key: ${{ runner.os }}-juce-8.0.14-${{ hashFiles('CMakeLists.txt') }}
@@ -173,7 +169,7 @@ jobs:
           7z a -tzip ../../../Zoo-Tron-III-Windows.zip VST3/
 
       - name: Upload zip artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Zoo-Tron-III-Windows
           path: Zoo-Tron-III-Windows.zip
@@ -186,9 +182,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true
+      - uses: actions/checkout@v6
 
       - name: Install Linux dependencies
         run: |
@@ -215,7 +209,7 @@ jobs:
             libegl-dev
 
       - name: Cache JUCE FetchContent
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: build/_deps
           key: ${{ runner.os }}-juce-8.0.14-${{ hashFiles('CMakeLists.txt') }}
@@ -234,7 +228,7 @@ jobs:
           zip -r ../../../Zoo-Tron-III-Linux.zip VST3/
 
       - name: Upload zip artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Zoo-Tron-III-Linux
           path: Zoo-Tron-III-Linux.zip
@@ -261,28 +255,28 @@ jobs:
     steps:
       - name: Download macOS zip
         if: needs.build-macOS.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Zoo-Tron-III-macOS
           path: ./artifacts
 
       - name: Download macOS installer
         if: needs.build-macOS.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Zoo-Tron-III-macOS-Installer
           path: ./artifacts
 
       - name: Download Windows zip
         if: needs.build-windows.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Zoo-Tron-III-Windows
           path: ./artifacts
 
       - name: Download Linux zip
         if: needs.build-linux.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Zoo-Tron-III-Linux
           path: ./artifacts
